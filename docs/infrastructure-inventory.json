@@ -23,6 +23,8 @@
     "database": null,
     "output_pattern": "raport/<source>-<language>__<readable-utc-timestamp>__sha256-<8-char-prefix>/",
     "report_filenames": ["raport.json", "raport.pdf"],
+    "evidence_files": ["evidence.bin", "SHA256SUMS"],
+    "optional_deobfuscated_file": "deobfuscated.txt",
     "automatic_retention": false,
     "atomic_writes": true,
     "presentation_modes": ["terminal-default", "raport"],

@@ -26,8 +26,8 @@ class SanitizationTests(unittest.TestCase):
         self.assertEqual(defang_url("ftp://bad.example/a"), "ftp://bad.example/a")
 
     def test_defang_text_is_idempotent_and_does_not_change_filename(self) -> None:
-        source = "https://bad.example/a 192.0.2.10 sample.ps1"
-        expected = "hxxps://bad[.]example/a 192[.]0[.]2[.]10 sample.ps1"
+        source = "https://bad.example/a 192.0.2.10 other.example sample.ps1 raport.pdf"
+        expected = "hxxps://bad[.]example/a 192[.]0[.]2[.]10 other[.]example sample.ps1 raport.pdf"
         self.assertEqual(defang_text(source), expected)
         self.assertEqual(defang_text(expected), expected)
 

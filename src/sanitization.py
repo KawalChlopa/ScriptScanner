@@ -9,6 +9,12 @@ from typing import Any
 URL_RE = re.compile(r"\bhttps?://[^\s<>\"'`]+", re.IGNORECASE)
 IPV4_RE = re.compile(r"(?<![\w:])(?:\d{1,3}\.){3}\d{1,3}(?![\w:])")
 IPV6_RE = re.compile(r"(?<![\w:])(?=[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:)[0-9A-Fa-f:]{3,}(?![\w:])")
+DOMAIN_RE = re.compile(
+    r"(?<![@\w-])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
+    r"[a-zA-Z]{2,63}\b"
+)
+NON_DOMAIN_SUFFIXES = frozenset({"bash", "cjs", "html", "js", "json", "log", "mjs", "ps1", "py", "sh", "txt"})
+REPORT_FILE_SUFFIXES = NON_DOMAIN_SUFFIXES | {"bin", "exe", "pdf"}
 
 
 def defang_ip(value: str) -> str:
@@ -57,7 +63,7 @@ def defang_url(value: str) -> str:
 
 
 def defang_text(value: str) -> str:
-    """Rozbraja wszystkie aktywne URL oraz poprawne adresy IP w tekscie."""
+    """Rozbraja aktywne URL, poprawne adresy IP i domeny w tekscie."""
 
     def replace_url(match: re.Match[str]) -> str:
         return defang_url(match.group(0))
@@ -65,9 +71,16 @@ def defang_text(value: str) -> str:
     def replace_ip(match: re.Match[str]) -> str:
         return defang_ip(match.group(0))
 
+    def replace_domain(match: re.Match[str]) -> str:
+        domain = match.group(0)
+        if domain.rsplit(".", 1)[-1].lower() in REPORT_FILE_SUFFIXES:
+            return domain
+        return defang_observable("domain", domain)
+
     defanged = URL_RE.sub(replace_url, value)
     defanged = IPV4_RE.sub(replace_ip, defanged)
-    return IPV6_RE.sub(replace_ip, defanged)
+    defanged = IPV6_RE.sub(replace_ip, defanged)
+    return DOMAIN_RE.sub(replace_domain, defanged)
 
 
 def defang_observable(kind: str, value: str) -> str:

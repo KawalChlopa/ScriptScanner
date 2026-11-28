@@ -73,6 +73,8 @@ raport/
 └── benign-javascript__2026-11-15_14-30-00-123_UTC__sha256-82c35902/
     ├── raport.json
     ├── raport.pdf
+    ├── evidence.bin     # dokładne bajty analizowanego pliku
+    ├── SHA256SUMS      # sumy wszystkich pozostałych plików tej analizy
     └── deobfuscated.txt  # tylko gdy wykonano przekształcenia
 ```
 
@@ -92,6 +94,38 @@ python src\main.py examples\benign.js --mode raport --type json
 - `--type all` - jawny odpowiednik domyślnego zestawu JSON i PDF w trybie raportu.
 
 Opcja `--type` jest poprawna wyłącznie razem z `--mode raport`.
+
+Każdy tryb zapisu raportu tworzy kopię dowodową i manifest. W katalogu
+wynikowym można sprawdzić pliki poleceniem `sha256sum -c SHA256SUMS` lub
+porównać wartości z wynikiem `Get-FileHash -Algorithm SHA256` w PowerShell.
+`evidence.bin` może zawierać szkodliwy kod i surowe IOC. Kopia po defuskacji
+służy do odczytu. Analizator rozbraja w niej IOC, upraszcza literały oraz
+czyści początkowe puste linie i rozpoznane jednowierszowe bloki z fałszywym
+warunkiem, np. `if (false) { 42; }` w JavaScript.
+
+PDF zawiera podsumowanie, dane pliku, wyróżnione detekcje i dowody z historii.
+Nagłówek i numeracja powtarzają się na kolejnych stronach A4.
+
+## Własne reguły
+
+Użyj `--rules zasady.json` w dowolnym trybie. Plik UTF-8 zawiera tablicę
+do 32 reguł i może mieć do 64 KiB. Każda reguła szuka tekstu literalnego
+bez rozróżniania wielkości liter, zarówno w oryginale, jak i w kopii po
+defuskacji. Identyfikator zaczyna się od `CUSTOM-` i zawiera wielkie litery,
+cyfry lub łączniki. Ważność to `low`, `medium`, `high` albo `critical`.
+
+```json
+[
+  {
+    "id": "CUSTOM-MARKER",
+    "title": "Znacznik projektu",
+    "description": "Wykrywa tekst wymagający weryfikacji.",
+    "severity": "medium",
+    "languages": ["javascript", "powershell", "bash"],
+    "literal": "REVIEW_MARKER"
+  }
+]
+```
 
 ## Silniki analizy statycznej
 

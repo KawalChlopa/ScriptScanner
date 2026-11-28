@@ -13,11 +13,11 @@ from history import assess_execution, collect_system_history, read_history_log, 
 from errors import InputFileError
 from fileio import read_script
 from ioc import extract_iocs, merge_iocs
-from models import AnalysisResult, ConnectionRecord, Finding, HistorySource, SourceMetadata
-from obfuscation import deobfuscate, detect_obfuscation
+from models import AnalysisResult, ConnectionRecord, Finding, HistorySource, ScriptInput, SourceMetadata
+from obfuscation import clean_script_prefix, deobfuscate, detect_obfuscation
 from reporting import write_reports
 from reputation import check_reputation
-from rules import scan_suspicious
+from rules import default_rules, load_custom_rules, scan_suspicious
 from timing import get_timestamp
 
 
@@ -44,12 +44,24 @@ def analyze_file(
     progress: Callable[[int, int, str], None] | None = None,
 ) -> AnalysisResult:
     """Uruchamia wszystkie lokalne etapy analizy, nigdy nie wykonujac skryptu."""
+    result, _ = _analyze_file(path, config or AnalysisConfig(), progress)
+    return result
+
+
+def _analyze_file(
+    path: Path | str,
+    settings: AnalysisConfig,
+    progress: Callable[[int, int, str], None] | None,
+) -> tuple[AnalysisResult, ScriptInput]:
+    """Zwraca wynik razem z dokladnie tymi bajtami, ktore analizowano."""
 
     def announce(step: int, message: str) -> None:
         if progress is not None:
             progress(step, 6, message)
 
-    settings = config or AnalysisConfig()
+    rules = default_rules()
+    if settings.rules_file is not None:
+        rules += load_custom_rules(settings.rules_file, {rule.rule_id for rule in rules})
     started = get_timestamp(settings.ntp_server, settings.request_timeout)
     announce(1, "Odczyt pliku, rozpoznanie jezyka i obliczenie skrotow")
     source = read_script(path, settings.max_file_size)
@@ -59,12 +71,14 @@ def analyze_file(
 
     announce(2, "Wykrywanie obfuskacji i bezpieczna defuskacja kopii")
     signals = detect_obfuscation(source.text)
-    transformed_text, transformations = deobfuscate(source.text)
+    cleaned, cleanup = clean_script_prefix(source.text, source.language)
+    transformed_text, decoded = deobfuscate(cleaned)
+    transformations = tuple(sorted((*cleanup, *decoded), key=lambda item: (item.line, item.kind)))
     announce(3, "Sprawdzanie regul i lokalnych silnikow analizy statycznej")
     engine_findings, engine_runs = scan_engines(
         source.text, source.raw, source.language, settings.output_dir, "original",
     )
-    original_findings = scan_suspicious(source.text, source.language) + engine_findings
+    original_findings = scan_suspicious(source.text, source.language, rules) + engine_findings
     transformed_findings = ()
     if transformations:
         decoded_findings, decoded_runs = scan_engines(
@@ -72,7 +86,7 @@ def analyze_file(
             settings.output_dir, "deobfuscated",
         )
         engine_runs += decoded_runs
-        transformed_findings = scan_suspicious(transformed_text, source.language) + decoded_findings
+        transformed_findings = scan_suspicious(transformed_text, source.language, rules) + decoded_findings
     findings = merge_findings(original_findings, transformed_findings)
     announce(4, "Ekstrakcja i normalizacja IOC")
     original_iocs = extract_iocs(source.text, "original")
@@ -154,7 +168,7 @@ def analyze_file(
         execution_check=execution_check,
         history_sources=tuple(history_sources),
         engine_runs=engine_runs,
-    )
+    ), source
 
 
 def analyze_and_write(
@@ -165,6 +179,6 @@ def analyze_and_write(
     """Analizuje plik i zapisuje wersjonowane artefakty w skonfigurowanym katalogu."""
 
     settings = config or AnalysisConfig()
-    result = analyze_file(path, settings, progress)
-    outputs = write_reports(result, settings.output_dir, settings.report_formats)
+    result, source = _analyze_file(path, settings, progress)
+    outputs = write_reports(result, settings.output_dir, settings.report_formats, source.raw)
     return result, outputs

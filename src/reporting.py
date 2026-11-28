@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import tempfile
 import textwrap
 import unicodedata
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -234,12 +236,19 @@ def render_terminal(result: AnalysisResult) -> str:
     return "\n".join(lines) + "\n"
 
 
-def pdf_text(value: str) -> str:
-    """Transliteruje i escapuje tekst dla wbudowanej czcionki PDF Helvetica."""
+def pdf_printable(value: str) -> str:
+    """Przygotowuje rozbrojony tekst ASCII przed pomiarem wierszy."""
 
-    value = defang_text(value)
+    value = "".join(char if char.isprintable() else " " for char in defang_text(value))
+    value = value.translate(str.maketrans("łŁ", "lL"))
     ascii_text = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii")
-    return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    return defang_text(ascii_text)
+
+
+def pdf_text(value: str, *, prepared: bool = False) -> str:
+    """Escapuje literał PDF, opcjonalnie przygotowujac tekst zrodlowy."""
+    literal = value if prepared else pdf_printable(value)
+    return literal.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
 def pdf_lines(result: AnalysisResult) -> list[str]:
@@ -247,6 +256,12 @@ def pdf_lines(result: AnalysisResult) -> list[str]:
 
     lines = [
         "RAPORT PASYWNEJ ANALIZY SKRYPTU",
+        "PODSUMOWANIE",
+        f"  Detekcje: {len(result.findings)} | IOC: {len(result.iocs)}",
+        f"  Wysokie lub krytyczne: "
+        f"{sum(item.severity in {'high', 'critical'} for item in result.findings)}",
+        "",
+        "BADANY PLIK",
         f"Plik: {result.source.name}",
         f"Jezyk: {result.language}",
         f"SHA-256: {result.hashes.sha256}",
@@ -260,52 +275,100 @@ def pdf_lines(result: AnalysisResult) -> list[str]:
     for finding in result.findings:
         lines.append(
             f"[{finding.severity.upper()}] {finding.rule_id}, linia {finding.line}: "
-            f"{finding.title} - {finding.excerpt}"
+            f"{finding.title}"
         )
+        lines.append(f"    Dowod: {finding.excerpt}")
+    if not result.findings:
+        lines.append("  Brak")
     if result.engine_runs:
         lines.extend(("", *engine_report_lines(result)))
     lines.extend(("", f"OBFUSKACJA ({len(result.obfuscation_signals)})"))
     for signal in result.obfuscation_signals:
         lines.append(f"[{signal.confidence}] {signal.kind}, linia {signal.line}: {signal.detail}")
+    if not result.obfuscation_signals:
+        lines.append("  Brak")
+    lines.extend(("", f"TRANSFORMACJE ({len(result.transformations)})"))
+    counts = Counter(item.kind for item in result.transformations)
+    lines.extend(f"  {kind}: {count}" for kind, count in sorted(counts.items()))
+    if not counts:
+        lines.append("  Brak")
     lines.extend(("", f"IOC ({len(result.iocs)})"))
     for item in result.iocs:
         value = defang_observable(item.kind, item.value)
         lines.append(f"{item.kind}: {value} (zrodla: {', '.join(item.sources)})")
+    if not result.iocs:
+        lines.append("  Brak")
     lines.append("")
     lines.extend(history_report_lines(result))
     lines.extend(("", "OSTRZEZENIA"))
-    lines.extend(result.warnings or ("Brak",))
+    lines.extend(f"  {warning}" for warning in (result.warnings or ("Brak",)))
     lines.extend(("", "Analizator nie uruchamial badanego kodu."))
-    wrapped: list[str] = []
-    for line in lines:
-        wrapped.extend(textwrap.wrap(line, width=92, replace_whitespace=False) or [""])
-    return wrapped
+    return lines
 
 
 def build_pdf(lines: list[str]) -> bytes:
-    """Tworzy minimalny, wielostronicowy PDF 1.4 z listy wierszy."""
-
-    pages = [lines[index : index + 55] for index in range(0, len(lines), 55)] or [[]]
+    """Tworzy wielostronicowy raport A4 z naglowkami i numeracja stron."""
+    sections = re.compile(
+        r"(?:PODSUMOWANIE|BADANY PLIK|STATUS NARZEDZI ANALIZY|"
+        r"CZY SKRYPT BYL URUCHAMIANY|ZRODLA HISTORII|OSTRZEZENIA|"
+        r"(?:DETEKCJE|OBFUSKACJA|TRANSFORMACJE|IOC|SPRAWDZENIE POLACZEN|DOWODY DOPASOWAN) \(\d+\))"
+    )
+    pages: list[list[str]] = [[]]
+    y = 738
+    for line in lines:
+        if line == "RAPORT PASYWNEJ ANALIZY SKRYPTU":
+            continue
+        if not line:
+            y -= 6
+            continue
+        heading = bool(sections.fullmatch(line))
+        wrapped = textwrap.wrap(
+            pdf_printable(line), width=80, subsequent_indent="    ", break_on_hyphens=False,
+        ) or [""]
+        for row, part in enumerate(wrapped):
+            if y < (104 if heading else 62):
+                pages.append([])
+                y = 738
+            if heading:
+                pages[-1].append(f"0.89 0.94 0.96 rg 46 {y - 7} 503 24 re f")
+                font, size, color = "F2", 11, "0.07 0.23 0.31"
+            elif row == 0 and line.startswith(("[HIGH]", "[CRITICAL]")):
+                font, size, color = "F3", 10, "0.54 0.16 0.12"
+            else:
+                font, size, color = "F3", 10, "0.12 0.17 0.23"
+            pages[-1].append(
+                f"BT /{font} {size} Tf {color} rg 55 {y} Td ({pdf_text(part, prepared=True)}) Tj ET"
+            )
+            y -= 28 if heading else 15
     font_id = 3 + 2 * len(pages)
     objects: list[bytes] = [b"", b""]
     page_ids = [3 + 2 * index for index in range(len(pages))]
     for index, page_lines in enumerate(pages):
         page_id = page_ids[index]
         content_id = page_id + 1
-        commands = ["BT", "/F1 9 Tf", "48 794 Td", "12 TL"]
-        commands.extend(f"({pdf_text(line)}) Tj T*" for line in page_lines)
-        commands.append("ET")
+        commands = [
+            "0.06 0.14 0.21 rg 0 779 595 63 re f",
+            "0.14 0.60 0.62 rg 0 775 595 4 re f",
+            "BT /F1 10 Tf 0.73 0.92 0.93 rg 46 820 Td (ScriptScanner) Tj ET",
+            "BT /F2 21 Tf 1 1 1 rg 46 792 Td (Raport pasywnej analizy skryptu) Tj ET",
+            *page_lines,
+            "0.75 0.80 0.83 RG 46 46 m 549 46 l S",
+            "BT /F1 9 Tf 0.26 0.33 0.39 rg 46 30 Td (ScriptScanner | Analiza statyczna) Tj ET",
+            f"BT /F1 9 Tf 0.26 0.33 0.39 rg 482 30 Td (Strona {index + 1} / {len(pages)}) Tj ET",
+        ]
         stream = "\n".join(commands).encode("ascii")
         page_object = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-            f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content_id} 0 R >>"
+            f"/Resources << /Font << /F1 {font_id} 0 R /F2 {font_id + 1} 0 R "
+            f"/F3 {font_id + 2} 0 R >> >> /Contents {content_id} 0 R >>"
         ).encode("ascii")
         content_object = b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream"
         objects.extend((page_object, content_object))
     kids = " ".join(f"{page_id} 0 R" for page_id in page_ids)
     objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
     objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode("ascii")
-    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    for font in ("Helvetica", "Helvetica-Bold", "Courier"):
+        objects.append(f"<< /Type /Font /Subtype /Type1 /BaseFont /{font} >>".encode("ascii"))
 
     document = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = [0]
@@ -340,10 +403,10 @@ def atomic_write(path: Path, content: bytes) -> Path:
     temporary_name: str | None = None
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+            temporary_name = temporary.name
             temporary.write(content)
             temporary.flush()
             os.fsync(temporary.fileno())
-            temporary_name = temporary.name
         os.replace(temporary_name, path)
     except OSError as error:
         if temporary_name:
@@ -373,22 +436,35 @@ def write_reports(
     result: AnalysisResult,
     output_root: Path,
     formats: tuple[str, ...],
+    source_bytes: bytes | None = None,
 ) -> tuple[Path, ...]:
     """Zapisuje wybrane raporty i kopie danych pochodnych, nie ruszajac zrodla."""
 
     directory = analysis_directory(result, output_root)
     renderers = {"json": render_json, "pdf": render_pdf}
-    written: list[Path] = []
     for report_format in formats:
-        renderer = renderers.get(report_format)
-        if renderer is None:
+        if report_format not in renderers:
             raise ReportError(f"Nieobslugiwany format raportu: {report_format}")
-        written.append(atomic_write(directory / f"raport.{report_format}", renderer(result)))
+
+    artifacts = {f"raport.{item}": renderers[item](result) for item in formats}
     if result.deobfuscated_text is not None:
-        written.append(
-            atomic_write(
-                directory / "deobfuscated.txt",
-                defang_text(result.deobfuscated_text).encode("utf-8"),
-            )
-        )
-    return tuple(written)
+        artifacts["deobfuscated.txt"] = defang_text(result.deobfuscated_text).encode("utf-8")
+    if source_bytes is not None:
+        if hashlib.sha256(source_bytes).hexdigest() != result.hashes.sha256:
+            raise ReportError("Kopia dowodowa nie odpowiada skrotowi analizowanego pliku")
+        artifacts["evidence.bin"] = source_bytes
+        artifacts["SHA256SUMS"] = "".join(
+            f"{hashlib.sha256(content).hexdigest()}  {name}\n"
+            for name, content in artifacts.items()
+        ).encode("ascii")
+        try:
+            directory.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            try:
+                directory = Path(tempfile.mkdtemp(prefix=f"{directory.name}-", dir=directory.parent))
+            except OSError as error:
+                raise ReportError(f"Nie mozna utworzyc katalogu raportu: {error}") from error
+        except OSError as error:
+            raise ReportError(f"Nie mozna utworzyc katalogu raportu: {error}") from error
+
+    return tuple(atomic_write(directory / name, content) for name, content in artifacts.items())

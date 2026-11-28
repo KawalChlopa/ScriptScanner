@@ -16,6 +16,11 @@ CONCAT_RE = re.compile(
     r"(?P<quote>['\"])(?P<left>[^'\"\r\n]{0,200})(?P=quote)\s*\+\s*"
     r"(?P=quote)(?P<right>[^'\"\r\n]{0,200})(?P=quote)"
 )
+PREFIX_DEAD_CODE = {
+    "javascript": re.compile(r"if[ \t]*\([ \t]*false[ \t]*\)[ \t]*\{[ \t]*(?:[0-9]+;[ \t]*)?\}[ \t]*;?"),
+    "powershell": re.compile(r"if[ \t]*\([ \t]*\$false[ \t]*\)[ \t]*\{[ \t]*(?:[0-9]+;?[ \t]*)?\}", re.I),
+    "bash": re.compile(r"if[ \t]+\[\[[ \t]+1[ \t]+==[ \t]+0[ \t]+\]\];[ \t]*then[ \t]+:;[ \t]*fi"),
+}
 
 
 def printable_ratio(text: str) -> float:
@@ -170,3 +175,39 @@ def deobfuscate(text: str) -> tuple[str, tuple[Transformation, ...]]:
     transformations.extend(concatenated)
     transformations.sort(key=lambda item: (item.line, item.kind, item.original))
     return current, tuple(transformations)
+
+
+def clean_script_prefix(text: str, language: str) -> tuple[str, tuple[Transformation, ...]]:
+    """Upraszcza tylko znany prefiks, zanim skrypt wejdzie w nieznany kontekst skladniowy."""
+    pattern = PREFIX_DEAD_CODE.get(language)
+    if pattern is None:
+        return text, ()
+    lines = text.split("\n")
+    changes = []
+    last_dead = None
+    for index, line in enumerate(lines):
+        body = line.removesuffix("\r")
+        ending = line[len(body):]
+        stripped = body.strip(" \t")
+        if index == 0 and stripped.startswith("#!"):
+            continue
+        if stripped:
+            if not pattern.fullmatch(stripped):
+                if last_dead is not None and language != "bash" and re.match(
+                    r"(?i)(?:else\b|elseif\b|/|#|<|[\s\ufeff])", stripped
+                ):
+                    change = changes.pop(last_dead)
+                    previous = lines[change.line - 1]
+                    lines[change.line - 1] = change.original + ("\r" if previous.endswith("\r") else "")
+                break
+            replacement = {"javascript": ";", "powershell": "", "bash": "[[ 1 == 1 ]]"}[language]
+            kind = "dead-code"
+        else:
+            replacement = ""
+            kind = "formatting"
+        if replacement != body:
+            lines[index] = replacement + ending
+            if kind == "dead-code":
+                last_dead = len(changes)
+            changes.append(Transformation(kind, index + 1, body, replacement))
+    return "\n".join(lines), tuple(changes)

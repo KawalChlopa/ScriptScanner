@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
+from errors import ConfigurationError
 from models import Finding
 
 
@@ -121,6 +124,52 @@ def default_rules() -> tuple[Rule, ...]:
     )
 
 
+def load_custom_rules(path: Path, reserved_ids: set[str]) -> tuple[Rule, ...]:
+    """Wczytuje ograniczony zestaw regul literalnych bez wykonywania wyrazen uzytkownika."""
+    try:
+        if not path.is_file():
+            raise ValueError("oczekiwano zwyklego pliku")
+        with path.open("rb") as stream:
+            raw = stream.read(65_537)
+        if len(raw) > 65_536:
+            raise ValueError("limit pliku to 64 KiB")
+        entries = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(entries, list) or len(entries) > 32:
+            raise ValueError("oczekiwano tablicy maksymalnie 32 regul")
+        rules = []
+        seen = set(reserved_ids)
+        for index, entry in enumerate(entries, start=1):
+            if not isinstance(entry, dict) or set(entry) != {
+                "id", "title", "description", "severity", "languages", "literal",
+            }:
+                raise ValueError(f"regula {index}: nieprawidlowy zestaw pol")
+            if any(
+                not isinstance(entry[key], str) or not 1 <= len(entry[key]) <= 256
+                or not entry[key].isprintable() or not entry[key].strip()
+                for key in ("id", "title", "description", "severity", "literal")
+            ):
+                raise ValueError(f"regula {index}: nieprawidlowa wartosc tekstowa")
+            rule_id = entry["id"]
+            if not re.fullmatch(r"CUSTOM-[A-Z0-9][A-Z0-9-]{0,39}", rule_id) or rule_id in seen:
+                raise ValueError(f"regula {index}: nieprawidlowy lub powtorzony identyfikator")
+            if entry["severity"] not in {"low", "medium", "high", "critical"}:
+                raise ValueError(f"regula {index}: nieprawidlowa waznosc")
+            languages = entry["languages"]
+            if not isinstance(languages, list) or not 1 <= len(languages) <= 3 or any(
+                language not in ("powershell", "javascript", "bash") for language in languages
+            ):
+                raise ValueError(f"regula {index}: nieprawidlowa lista jezykow")
+            seen.add(rule_id)
+            rules.append(Rule(
+                rule_id, entry["title"], entry["description"], entry["severity"],
+                tuple(languages), re.compile(re.escape(entry["literal"]), re.IGNORECASE),
+                ("custom",),
+            ))
+        return tuple(rules)
+    except (OSError, ValueError, RecursionError) as error:
+        raise ConfigurationError(f"Nie mozna wczytac regul {path}: {error}") from error
+
+
 def line_number(text: str, offset: int) -> int:
     """Przelicza indeks znaku na numer linii liczony od jednego."""
 
@@ -151,8 +200,13 @@ def scan_suspicious(
     for rule in active_rules:
         if language not in rule.languages:
             continue
+        offset, match_line, previous_line = 0, 1, 0
         for match in rule.pattern.finditer(text):
-            match_line = line_number(text, match.start())
+            match_line += text.count("\n", offset, match.start())
+            offset = match.start()
+            if match_line == previous_line:
+                continue
+            previous_line = match_line
             key = (rule.rule_id, match_line)
             if key in seen:
                 continue

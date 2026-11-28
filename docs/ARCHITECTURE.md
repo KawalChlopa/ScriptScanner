@@ -73,6 +73,12 @@ flowchart TD
   `connection-log`.
 - Wyniki pośrednie i raporty nigdy nie nadpisują źródła.
 - Domyślny katalog wynikowy to `raport/`; pliki raportów to `raport.json` i `raport.pdf`.
+- Reguły literalne z `--rules` dołączają do reguł wbudowanych przed analizą
+  obu reprezentacji. Defuskacja upraszcza rozpoznany prefiks z zachowaniem
+  podziału na wiersze, następnie dekoduje obsługiwane literały.
+- Zapis raportu otrzymuje bajty z tego samego odczytu co analiza. Publikuje
+  `evidence.bin` oraz na końcu `SHA256SUMS` obejmujący dokładną treść plików
+  w bieżącym katalogu analizy.
 - `ConnectionCheck.status` rozróżnia połączenie, URL request, DNS, zezwolenie,
   blokadę, host URL i wzmiankę. Pełny kontrakt opisuje `CONNECTION_CORRELATION.md`.
 - `execution_check` zawiera dowody wywołania skryptu po ścieżce lub hashu skryptu.

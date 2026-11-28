@@ -7,15 +7,10 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 
 from models import IOC
-from sanitization import restore_defanged_text
+from sanitization import DOMAIN_RE, NON_DOMAIN_SUFFIXES, restore_defanged_text
 
 URL_RE = re.compile(r"\bhttps?://[^\s<>\"'`]+", re.IGNORECASE)
 IP_RE = re.compile(r"(?<![\w:])(?:\d{1,3}\.){3}\d{1,3}(?![\w:])")
-DOMAIN_RE = re.compile(
-    r"(?<![@\w-])(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
-    r"[a-zA-Z]{2,63}\b"
-)
-NON_DOMAIN_SUFFIXES = frozenset({"bash", "cjs", "html", "js", "json", "log", "mjs", "ps1", "py", "sh", "txt"})
 
 
 def normalize_ioc(kind: str, value: str) -> str:

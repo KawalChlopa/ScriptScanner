@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -24,6 +25,7 @@ from models import (
     Transformation,
 )
 from pipeline import analyze_and_write, analyze_file, merge_findings
+from obfuscation import clean_script_prefix
 from reporting import (
     analysis_directory,
     atomic_write,
@@ -99,12 +101,19 @@ class ReportingTests(unittest.TestCase):
 
     def test_pdf_helpers_escape_wrap_and_build_document(self) -> None:
         self.assertEqual(pdf_text("a(b)\\ż"), "a\\(b\\)\\\\z")
+        self.assertEqual(pdf_text("bad．example\x00ł"), "bad[.]example l")
         lines = pdf_lines(sample_result())
         self.assertIn("RAPORT PASYWNEJ ANALIZY SKRYPTU", lines)
         document = build_pdf([f"line {index}" for index in range(70)])
         self.assertTrue(document.startswith(b"%PDF-1.4"))
         self.assertIn(b"/Count 2", document)
-        self.assertTrue(render_pdf(sample_result()).endswith(b"%%EOF\n"))
+        self.assertIn(b"Strona 2 / 2", document)
+        self.assertIn(b"/Count 1", build_pdf([]))
+        rendered = render_pdf(sample_result())
+        self.assertIn(b"PODSUMOWANIE", rendered)
+        self.assertIn(b"bad[.]example", rendered)
+        self.assertNotIn(b"bad.example", rendered)
+        self.assertTrue(rendered.endswith(b"%%EOF\n"))
 
     def test_atomic_write_analysis_directory_and_reports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -131,9 +140,56 @@ class ReportingTests(unittest.TestCase):
             )
             with self.assertRaises(ReportError):
                 write_reports(result, root, ("xml",))
+            with self.assertRaisesRegex(ReportError, "Kopia dowodowa"):
+                write_reports(result, root, ("json",), b"wrong")
 
 
 class PipelineTests(unittest.TestCase):
+    def test_cleanup_only_rewrites_unambiguous_prefix(self) -> None:
+        text = " \t\r\nif (false) { 42; }\r\nconst value = \x60x\nif (false) {}  \n\x60;"
+        cleaned, changes = clean_script_prefix(text, "javascript")
+        self.assertEqual(cleaned, "\r\n;\r\nconst value = \x60x\nif (false) {}  \n\x60;")
+        self.assertEqual([(change.kind, change.line) for change in changes], [
+            ("formatting", 1), ("dead-code", 2),
+        ])
+        for script, language, expected in (
+            ("if ($false) { 42 }\nWrite-Host ok", "powershell", "\nWrite-Host ok"),
+            ("#!/bin/bash\nif [[ 1 == 0 ]]; then :; fi\necho ok", "bash",
+             "#!/bin/bash\n[[ 1 == 1 ]]\necho ok"),
+            ("if (false) {}\n// comment\nelse { used(); }", "javascript",
+             "if (false) {}\n// comment\nelse { used(); }"),
+            ("if ($false) {}\n    elseif ($true) { 1 }", "powershell",
+             "if ($false) {}\n    elseif ($true) { 1 }"),
+        ):
+            with self.subTest(language=language, script=script):
+                self.assertEqual(clean_script_prefix(script, language)[0], expected)
+        self.assertEqual(clean_script_prefix(text, "unknown"), (text, ()))
+
+    def test_custom_rules_use_literals_and_scan_both_representations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "sample.js"
+            rules_file = root / "rules.json"
+            script.write_text("const x = 'Mar' + 'ker.*';\nconst y = 'MarkerX';\n", encoding="utf-8")
+            rule = {
+                "id": "CUSTOM-MARKER", "title": "Marker", "description": "Marker projektu",
+                "severity": "medium", "languages": ["javascript"], "literal": "marker.*",
+            }
+            rules_file.write_text(json.dumps([rule]), encoding="utf-8")
+            settings = AnalysisConfig(rules_file=rules_file, output_dir=root / "out")
+            findings = [item for item in analyze_file(script, settings).findings
+                        if item.rule_id == rule["id"]]
+            self.assertEqual([(item.line, item.tags) for item in findings], [
+                (1, ("custom", "deobfuscated")),
+            ])
+            for invalid in ([rule, rule], [{**rule, "languages": [[]]}], [{**rule, "id": ""}]):
+                rules_file.write_text(json.dumps(invalid), encoding="utf-8")
+                with self.assertRaises(ConfigurationError):
+                    analyze_file(script, settings)
+            rules_file.write_bytes(b" " * 65_537)
+            with self.assertRaisesRegex(ConfigurationError, "64 KiB"):
+                analyze_file(script, settings)
+
     def test_merge_findings_marks_only_new_transformed_detections(self) -> None:
         original = (Finding("A", "a", "low", "d", 1, "same", ()),)
         transformed = (
@@ -192,9 +248,17 @@ class PipelineTests(unittest.TestCase):
                 progress=lambda step, _total, _message: progress.append(step),
             )
             self.assertEqual(result.language, "javascript")
-            self.assertEqual(len(outputs), 1)
-            self.assertEqual(outputs[0].suffix, ".json")
-            self.assertEqual(outputs[0].name, "raport.json")
+            self.assertEqual([path.name for path in outputs], [
+                "raport.json", "evidence.bin", "SHA256SUMS",
+            ])
+            self.assertEqual(outputs[1].read_bytes(), script.read_bytes())
+            checksums = outputs[-1].read_text(encoding="ascii").splitlines()
+            self.assertEqual(checksums, [
+                f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}"
+                for path in outputs[:-1]
+            ])
+            retry = write_reports(result, config.output_dir, config.report_formats, script.read_bytes())
+            self.assertNotEqual(outputs[0].parent, retry[0].parent)
             self.assertEqual(progress, [1, 2, 3, 4, 5, 6])
 
     def test_committed_language_examples_distinguish_blocked_allowed_and_host_evidence(self) -> None:
@@ -255,12 +319,15 @@ class CliTests(unittest.TestCase):
                 "--enable-network",
                 "--reputation",
                 "virustotal",
+                "--rules",
+                "rules.json",
             ]
         )
         with patch.dict(os.environ, {"INFA_SLED_API_KEY": "secret"}):
             config = config_from_args(args)
         self.assertEqual(config.report_formats, ("json",))
         self.assertEqual(config.reputation_api_key, "secret")
+        self.assertEqual(config.rules_file, Path("rules.json"))
         defaults = parser.parse_args(["sample.ps1"])
         self.assertEqual(defaults.output, Path("raport"))
         self.assertEqual(defaults.mode, "terminal")

@@ -27,6 +27,7 @@ class AnalysisConfig:
     reputation_api_key: str | None = None
     enable_network: bool = False
     request_timeout: float = 5.0
+    rules_file: Path | None = None
 
     def __post_init__(self) -> None:
         formats = tuple(dict.fromkeys(item.lower() for item in self.report_formats))

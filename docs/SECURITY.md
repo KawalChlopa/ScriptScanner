@@ -1,5 +1,14 @@
 # Bezpieczeństwo
 
+Plik `evidence.bin` zawiera surowe bajty i wymaga takiej samej ostrożności
+jak wejście. Raporty i kopia do odczytu rozbrajają IOC. Manifest wykrywa
+zmianę plików względem zapisanych wartości. Wiarygodna weryfikacja wymaga
+przechowywania manifestu w zaufanym miejscu.
+
+Plik `--rules` jest ograniczonym wejściem JSON. Wzorce są dopasowywane jako
+tekst literalny. Defuskacja i porządkowanie prefiksu tworzą reprezentację
+do analizy statycznej.
+
 ## Najważniejsza właściwość
 
 Analizowany kod jest przekazywany jako dane. Silniki statyczne otrzymują bajty

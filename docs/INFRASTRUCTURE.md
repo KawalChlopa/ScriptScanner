@@ -27,7 +27,7 @@ Projekt nie używa zagnieżdżonego katalogu pakietu.
 ### Produkcyjne
 
 Rdzeń działa z biblioteką standardową. Generator PDF jest małym,
-deterministycznym generatorem PDF 1.4 używającym wbudowanej Helvetica; polskie
+deterministycznym generatorem PDF 1.4 używającym wbudowanych Helvetica i Courier; polskie
 znaki są transliterowane tylko w PDF. JSON i raport terminalowy zachowują pełny
 UTF-8.
 
@@ -98,13 +98,18 @@ są mechanizmem odporności, nie izolacją systemową.
 ### Wyjście
 
 Katalog `raport/<nazwa>-<język>__<czytelny-czas-UTC>__sha256-<sha8>/` zawiera
-pliki `raport.json`, `raport.pdf` i ewentualną kopię po defuskacji. Aplikacja nie usuwa wersji
+wybrane pliki `raport.json` i `raport.pdf`, kopię `evidence.bin`, manifest
+`SHA256SUMS` i ewentualną kopię po defuskacji. Aplikacja nie usuwa wersji
 automatycznie. Operator odpowiada za retencję i uprawnienia katalogu. Zapis
 raportu jest atomowy w obrębie systemu plików (`tempfile` + `os.replace`).
 
 CLI domyślnie pokazuje postęp i wynik w terminalu bez trwałego zapisu raportu. `--mode raport`
 dodaje wersjonowane pliki, a `--type json|pdf|all` wybiera ich format; domyślny
 typ `all` oznacza JSON i PDF.
+
+Opcja `--rules` odczytuje jeden lokalny plik JSON UTF-8. Limit wynosi
+64 KiB, 32 reguły i 256 znaków na pole tekstowe. Obsługa korzysta
+z biblioteki standardowej.
 
 Wszystkie raporty terminalowe i plikowe rozbrajają URL, domeny oraz adresy IP.
 Parser logów rozpoznaje zapis `hxxp(s)`, `[.]` i `[:]` bez zapisywania ponownie

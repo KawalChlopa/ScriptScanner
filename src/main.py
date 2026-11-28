@@ -11,7 +11,7 @@ from pathlib import Path
 from config import AnalysisConfig
 from errors import AnalysisError, ConfigurationError
 from pipeline import analyze_and_write, analyze_file
-from reporting import render_terminal
+from reporting import render_terminal, terminal_text
 from version import __version__
 
 
@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="format dla --mode raport; domyslnie: all",
     )
     parser.add_argument("--max-file-size", type=int, default=5_000_000)
+    parser.add_argument("--rules", type=Path, help="plik JSON z dodatkowymi regulami literalnymi")
     parser.add_argument("--connection-log", action="append", type=Path, default=[])
     parser.add_argument("--execution-log", action="append", type=Path, default=[],
                         help="log dowodow uruchomienia (XML/JSONL/CSV/auditd); mozna powtorzyc")
@@ -87,6 +88,7 @@ def config_from_args(args: argparse.Namespace) -> AnalysisConfig:
         reputation_api_key=api_key,
         enable_network=args.enable_network,
         request_timeout=args.timeout,
+        rules_file=args.rules,
     )
 
 
@@ -98,7 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = parser.parse_args(argv)
         config = config_from_args(args)
 
-        print(f"Analiza pliku: {args.input}")
+        print(terminal_text(f"Analiza pliku: {args.input}", 4096))
 
         def show_progress(step: int, total: int, message: str) -> None:
             print(f"  [{step}/{total}] {message}", flush=True)
@@ -109,14 +111,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = analyze_file(args.input, config, progress=show_progress)
             outputs = ()
     except (AnalysisError, ConfigurationError) as error:
-        print(f"Blad: {error}", file=sys.stderr)
+        print(terminal_text(f"Blad: {error}", 4096), file=sys.stderr)
         return 2
     print()
     print(render_terminal(result), end="")
     if outputs:
         print("\nZapisane pliki:")
         for path in outputs:
-            print(f"  {path}")
+            print(f"  {terminal_text(str(path), 4096)}")
     return 0
 
 
