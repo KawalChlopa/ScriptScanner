@@ -295,7 +295,7 @@ def pdf_lines(result: AnalysisResult) -> list[str]:
     lines.extend(("", f"IOC ({len(result.iocs)})"))
     for item in result.iocs:
         value = defang_observable(item.kind, item.value)
-        lines.append(f"{item.kind}: {value} (zrodla: {', '.join(item.sources)})")
+        lines.append(f"{item.kind}: {value}")
     if not result.iocs:
         lines.append("  Brak")
     lines.append("")

@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -114,6 +115,22 @@ class ReportingTests(unittest.TestCase):
         self.assertIn(b"bad[.]example", rendered)
         self.assertNotIn(b"bad.example", rendered)
         self.assertTrue(rendered.endswith(b"%%EOF\n"))
+
+    def test_pdf_ioc_section_shows_defanged_values_without_source_labels(self) -> None:
+        result = replace(sample_result(), iocs=(
+            IOC("domain", "bad.example", ("original",)),
+            IOC("ip", "192.0.2.10", ("deobfuscated",)),
+            IOC("url", "https://bad.example/a", ("deobfuscated", "original")),
+        ))
+        lines = pdf_lines(result)
+        start = lines.index("IOC (3)")
+        self.assertEqual(lines[start + 1 : start + 4], [
+            "domain: bad[.]example",
+            "ip: 192[.]0[.]2[.]10",
+            "url: hxxps://bad[.]example/a",
+        ])
+        empty_lines = pdf_lines(replace(result, iocs=()))
+        self.assertEqual(empty_lines[empty_lines.index("IOC (0)") + 1], "  Brak")
 
     def test_atomic_write_analysis_directory_and_reports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

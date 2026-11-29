@@ -9,6 +9,7 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 - Dodano kopię dowodową i manifest SHA-256 w każdym trybie zapisu raportu.
 - Dodano lokalne reguły literalne z pliku JSON przez `--rules`.
 - Odświeżono raport PDF o podsumowanie, wyróżnione detekcje i numerację stron.
+- Uproszczono sekcję IOC w PDF-ie do typu i rozbrojonej wartości wskaźnika.
 
 - Uproszczono prezentację statusów narzędzi w terminalu i PDF.
 

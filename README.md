@@ -104,6 +104,7 @@ czyści początkowe puste linie i rozpoznane jednowierszowe bloki z fałszywym
 warunkiem, np. `if (false) { 42; }` w JavaScript.
 
 PDF zawiera podsumowanie, dane pliku, wyróżnione detekcje i dowody z historii.
+Sekcja IOC pokazuje typ i rozbrojoną wartość każdego wskaźnika.
 Nagłówek i numeracja powtarzają się na kolejnych stronach A4.
 
 ## Własne reguły
