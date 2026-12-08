@@ -27,8 +27,9 @@ Projekt nie używa zagnieżdżonego katalogu pakietu.
 ### Produkcyjne
 
 Rdzeń działa z biblioteką standardową. Generator PDF jest małym,
-deterministycznym generatorem PDF 1.4 używającym wbudowanych Helvetica i Courier; polskie
-znaki są transliterowane tylko w PDF. JSON i raport terminalowy zachowują pełny
+deterministycznym generatorem PDF 1.4. Tekst raportu używa wbudowanej
+Helvetica, a adresy, skróty i fragmenty kodu używają Courier. Polskie znaki
+są transliterowane tylko w PDF. JSON i raport terminalowy zachowują pełny
 UTF-8.
 
 | Silnik | Zależność i uruchomienie |

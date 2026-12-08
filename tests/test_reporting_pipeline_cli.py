@@ -33,6 +33,7 @@ from reporting import (
     build_pdf,
     pdf_lines,
     pdf_text,
+    pdf_wrap,
     render_json,
     render_pdf,
     render_terminal,
@@ -112,9 +113,22 @@ class ReportingTests(unittest.TestCase):
         self.assertIn(b"/Count 1", build_pdf([]))
         rendered = render_pdf(sample_result())
         self.assertIn(b"PODSUMOWANIE", rendered)
+        self.assertIn(b"(Wysokie lub krytyczne)", rendered)
+        self.assertIn(b"(HIGH)", rendered)
         self.assertIn(b"bad[.]example", rendered)
         self.assertNotIn(b"bad.example", rendered)
         self.assertTrue(rendered.endswith(b"%%EOF\n"))
+
+    def test_pdf_wrap_measures_glyphs_and_breaks_long_values(self) -> None:
+        self.assertEqual(pdf_wrap("WW ii", 20, 10), ["WW", "ii"])
+        self.assertEqual(pdf_wrap("iiii", 20, 10), ["iiii"])
+        self.assertEqual(pdf_wrap("abcd", 20, 10, monospace=True), ["abc", "d"])
+        self.assertEqual(pdf_wrap("", 20, 10), [""])
+
+    def test_pdf_repeats_section_caption_across_pages(self) -> None:
+        document = build_pdf(["IOC (80)"] + ["ip: 192[.]0[.]2[.]10"] * 80)
+        self.assertIn(b"IOC \\(80\\) / ciag dalszy", document)
+        self.assertIn(b"/Count 3", document)
 
     def test_pdf_ioc_section_shows_defanged_values_without_source_labels(self) -> None:
         result = replace(sample_result(), iocs=(

@@ -186,7 +186,7 @@ class EngineAdapterTests(unittest.TestCase):
             self.assertIn("Kopia po defuskacji\nyara: ZAKONCZONO", terminal)
             self.assertNotIn("(original)", terminal)
             pdf = render_pdf(result)
-            self.assertIn(b"STATUS NARZEDZI ANALIZY", pdf)
+            self.assertIn(b"(Status narzedzi analizy)", pdf)
             self.assertIn(b"Kopia po defuskacji", pdf)
             self.assertIn(b"yara: ZAKONCZONO", pdf)
             original_only = replace(result, engine_runs=(original_run,))

@@ -29,7 +29,7 @@ funkcji sieciowych. NTP i HTTPS są zastępowane kontrolowanymi atrapami.
 | `history.py` | XML/providery/kierunek, JSONL/CSV, Audit, ścieżki, argumenty, wykonanie, adaptery OS i limity | `HistoryParsingTests`, `EvidenceTests`, `SystemHistoryTests` |
 | `timing.py` | format UTC, system, NTP, fallback | `TimingTests` |
 | `reputation.py` | żądania, limit JSON, mapowanie, błędy | `ReputationTests` |
-| `reporting.py` | sekcja IOC, rozbrojenie i paginacja PDF, atomowy zapis, zgodność kopii dowodowej i manifestu | `ReportingTests`, `EvidenceTests`, `PipelineTests` |
+| `reporting.py` | sekcja IOC, rozbrojenie, szerokość tekstu i kontynuacja sekcji PDF, atomowy zapis, zgodność kopii dowodowej i manifestu | `ReportingTests`, `EvidenceTests`, `PipelineTests` |
 | `rules.py`, `obfuscation.py` | reguły literalne, odrzucanie wadliwego wejścia, ograniczona edycja prefiksu | `PipelineTests`, `RulesTests`, `ObfuscationTests` |
 | `reporting.py` | statusy narzędzi dla wejścia i opcjonalnej kopii po defuskacji | `EngineAdapterTests` |
 | `pipeline.py` | scalanie, analiza, callback postępu, zapis, ostrzeżenia | `PipelineTests` |

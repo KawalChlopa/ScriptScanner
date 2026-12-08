@@ -10,6 +10,8 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 - Dodano lokalne reguły literalne z pliku JSON przez `--rules`.
 - Odświeżono raport PDF o podsumowanie, wyróżnione detekcje i numerację stron.
 - Uproszczono sekcję IOC w PDF-ie do typu i rozbrojonej wartości wskaźnika.
+- Przebudowano układ PDF-u. Pierwsza strona pokazuje podsumowanie analizy,
+  a w treści są wyróżnienia ważności i nagłówki kontynuacji sekcji.
 
 - Uproszczono prezentację statusów narzędzi w terminalu i PDF.
 

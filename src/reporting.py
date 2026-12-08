@@ -7,7 +7,6 @@ import json
 import os
 import re
 import tempfile
-import textwrap
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -28,6 +27,16 @@ CONNECTION_LABELS = {
     "not-observed": "NIE WYKRYTO - brak dowodu w sprawdzonych danych",
     "not-checked": "NIE SPRAWDZONO - brak odpowiednich zdarzen sieciowych",
 }
+
+# Standard Helvetica advance widths for printable ASCII, in 1/1000 em.
+HELVETICA_WIDTHS = (
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+)
 
 
 def history_report_lines(result: AnalysisResult) -> list[str]:
@@ -256,11 +265,6 @@ def pdf_lines(result: AnalysisResult) -> list[str]:
 
     lines = [
         "RAPORT PASYWNEJ ANALIZY SKRYPTU",
-        "PODSUMOWANIE",
-        f"  Detekcje: {len(result.findings)} | IOC: {len(result.iocs)}",
-        f"  Wysokie lub krytyczne: "
-        f"{sum(item.severity in {'high', 'critical'} for item in result.findings)}",
-        "",
         "BADANY PLIK",
         f"Plik: {result.source.name}",
         f"Jezyk: {result.language}",
@@ -306,56 +310,162 @@ def pdf_lines(result: AnalysisResult) -> list[str]:
     return lines
 
 
-def build_pdf(lines: list[str]) -> bytes:
-    """Tworzy wielostronicowy raport A4 z naglowkami i numeracja stron."""
+def pdf_wrap(value: str, width: int, size: int, *, monospace: bool = False) -> list[str]:
+    """Zawija przygotowany tekst ASCII zgodnie z szerokoscia glifow."""
+    limit = width * 1000
+    result = []
+    start = end = advance = 0
+    last_space = -1
+    while end < len(value):
+        character = value[end]
+        letter_width = (600 if monospace else HELVETICA_WIDTHS[ord(character) - 32]) * size
+        if advance + letter_width > limit and end > start:
+            split = last_space if last_space > start else end
+            result.append(value[start:split].rstrip())
+            start = end = split
+            while end < len(value) and value[end] == " ":
+                end += 1
+            start = end
+            advance = 0
+            last_space = -1
+            continue
+        if character == " ":
+            last_space = end
+        advance += letter_width
+        end += 1
+    return [*result, value[start:].rstrip()] if start < len(value) else result or [""]
+
+
+def build_pdf(lines: list[str], *, summary: tuple[int, int, int] | None = None) -> bytes:
+    """Tworzy raport A4 z podsumowaniem, czytelna typografia i paginacja."""
     sections = re.compile(
-        r"(?:PODSUMOWANIE|BADANY PLIK|STATUS NARZEDZI ANALIZY|"
+        r"(?:BADANY PLIK|STATUS NARZEDZI ANALIZY|"
         r"CZY SKRYPT BYL URUCHAMIANY|ZRODLA HISTORII|OSTRZEZENIA|"
         r"(?:DETEKCJE|OBFUSKACJA|TRANSFORMACJE|IOC|SPRAWDZENIE POLACZEN|DOWODY DOPASOWAN) \(\d+\))"
     )
+    severity_colors = {
+        "CRITICAL": ("0.99 0.90 0.92", "0.53 0.10 0.19"),
+        "HIGH": ("0.99 0.91 0.86", "0.55 0.19 0.10"),
+        "MEDIUM": ("0.99 0.95 0.83", "0.44 0.29 0.08"),
+        "LOW": ("0.87 0.94 0.93", "0.09 0.33 0.30"),
+        "INFO": ("0.91 0.94 0.97", "0.19 0.30 0.44"),
+    }
+    ink = "0.10 0.17 0.25"
+    muted = "0.30 0.37 0.46"
+    teal = "0.08 0.39 0.36"
     pages: list[list[str]] = [[]]
-    y = 738
-    for line in lines:
+    y = 764
+    compact = summary is not None and summary[0] == 0
+
+    def draw_text(value: str, x: int, baseline: int, font: str, size: int, color: str) -> None:
+        pages[-1].append(
+            f"BT /{font} {size} Tf {color} rg {x} {baseline} Td "
+            f"({pdf_text(value, prepared=True)}) Tj ET"
+        )
+
+    if summary is not None:
+        pages[-1].extend((
+            "0.09 0.17 0.26 rg 38 725 519 79 re f",
+            "0.26 0.76 0.65 rg 38 725 5 79 re f",
+        ))
+        draw_text("ScriptScanner  /  Analiza statyczna", 59, 778, "F2", 10, "0.66 0.91 0.86")
+        draw_text("Raport analizy skryptu", 59, 742, "F2", 29, "1 1 1")
+        draw_text("PODSUMOWANIE", 38, 705, "F2", 9, teal)
+        labels = ("Detekcje", "Wysokie lub krytyczne", "Wskazniki IOC")
+        for index, (label, count) in enumerate(zip(labels, summary, strict=True)):
+            x = 38 + 175 * index
+            pages[-1].append(f"0.93 0.96 0.97 rg {x} 634 169 55 re f")
+            draw_text(str(count), x + 13, 662, "F2", 23, ink)
+            draw_text(label, x + 13, 646, "F1", 10, muted)
+        y = 610
+
+    section = ""
+
+    def reserve(height: int) -> None:
+        nonlocal y
+        if y - height >= 56:
+            return
+        pages.append([])
+        y = 764
+        if section:
+            draw_text(f"{section} / ciag dalszy", 38, y, "F2", 10, teal)
+            y -= 22
+
+    skip_empty_row = False
+    for index, line in enumerate(lines):
+        if skip_empty_row:
+            skip_empty_row = False
+            continue
         if line == "RAPORT PASYWNEJ ANALIZY SKRYPTU":
             continue
         if not line:
-            y -= 6
+            y -= 5 if compact else 7
             continue
-        heading = bool(sections.fullmatch(line))
-        wrapped = textwrap.wrap(
-            pdf_printable(line), width=80, subsequent_indent="    ", break_on_hyphens=False,
-        ) or [""]
-        for row, part in enumerate(wrapped):
-            if y < (104 if heading else 62):
-                pages.append([])
-                y = 738
-            if heading:
-                pages[-1].append(f"0.89 0.94 0.96 rg 46 {y - 7} 503 24 re f")
-                font, size, color = "F2", 11, "0.07 0.23 0.31"
-            elif row == 0 and line.startswith(("[HIGH]", "[CRITICAL]")):
-                font, size, color = "F3", 10, "0.54 0.16 0.12"
+        if sections.fullmatch(line):
+            section = ""
+            caption = line if line.startswith("IOC") else line.capitalize()
+            if index + 1 < len(lines) and lines[index + 1] == "  Brak":
+                reserve(20)
+                draw_text(caption, 38, y, "F2", 11, ink)
+                draw_text("Brak", 260, y, "F1", 10, muted)
+                pages[-1].append(f"0.88 0.91 0.93 RG 38 {y - 6} m 557 {y - 6} l S")
+                y -= 17 if compact else 18
+                skip_empty_row = True
+                continue
+            reserve(54 if compact else 62)
+            section = caption
+            draw_text(section, 38, y, "F2", 16, ink)
+            pages[-1].append(f"0.80 0.85 0.88 RG 38 {y - 7} m 557 {y - 7} l S")
+            y -= 22 if compact else 24
+            continue
+
+        value = pdf_printable(line).lstrip()
+        indent = min(len(line) - len(line.lstrip()), 4)
+        x = 38 + indent * 5
+        finding = re.match(r"^\[([A-Z]+)\] (.+)$", value)
+        badge = finding.group(1) if finding and finding.group(1) in severity_colors else ""
+        if badge:
+            reserve(32)
+            fill, label_color = severity_colors[badge]
+            pages[-1].append(f"{fill} rg 38 {y - 4} 63 17 re f")
+            draw_text(badge, 45, y + 1, "F2", 8, label_color)
+            x = 113
+            value = finding.group(2)
+
+        ioc_row = section.startswith("IOC") and indent == 0
+        monospace = ioc_row or value.startswith(("Dowod:", "SHA-256:", "SHA-1:", "MD5:"))
+        if ioc_row:
+            x += 8
+        size = 10 if monospace else 11
+        font = "F3" if monospace else "F1"
+        color = muted if value.startswith("Dowod:") else ink
+        for part in pdf_wrap(value, 557 - x - 8, size, monospace=monospace):
+            reserve(15)
+            if ioc_row:
+                pages[-1].append(f"0.95 0.97 0.98 rg 38 {y - 5} 519 16 re f")
+            draw_text(part, x, y, font, size, color)
+            if ioc_row:
+                y -= 19
             else:
-                font, size, color = "F3", 10, "0.12 0.17 0.23"
-            pages[-1].append(
-                f"BT /{font} {size} Tf {color} rg 55 {y} Td ({pdf_text(part, prepared=True)}) Tj ET"
-            )
-            y -= 28 if heading else 15
+                y -= 13 if compact else 15
     font_id = 3 + 2 * len(pages)
     objects: list[bytes] = [b"", b""]
     page_ids = [3 + 2 * index for index in range(len(pages))]
     for index, page_lines in enumerate(pages):
         page_id = page_ids[index]
         content_id = page_id + 1
-        commands = [
-            "0.06 0.14 0.21 rg 0 779 595 63 re f",
-            "0.14 0.60 0.62 rg 0 775 595 4 re f",
-            "BT /F1 10 Tf 0.73 0.92 0.93 rg 46 820 Td (ScriptScanner) Tj ET",
-            "BT /F2 21 Tf 1 1 1 rg 46 792 Td (Raport pasywnej analizy skryptu) Tj ET",
+        commands = []
+        if index or summary is None:
+            commands.extend((
+                f"BT /F2 11 Tf {ink} rg 38 804 Td (ScriptScanner  /  Raport analizy skryptu) Tj ET",
+                f"{teal} RG 38 793 m 557 793 l S",
+            ))
+        commands.extend((
             *page_lines,
-            "0.75 0.80 0.83 RG 46 46 m 549 46 l S",
-            "BT /F1 9 Tf 0.26 0.33 0.39 rg 46 30 Td (ScriptScanner | Analiza statyczna) Tj ET",
-            f"BT /F1 9 Tf 0.26 0.33 0.39 rg 482 30 Td (Strona {index + 1} / {len(pages)}) Tj ET",
-        ]
+            "0.80 0.85 0.88 RG 38 48 m 557 48 l S",
+            f"BT /F1 9 Tf {muted} rg 38 33 Td (ScriptScanner  /  Analiza statyczna) Tj ET",
+            f"BT /F1 9 Tf {muted} rg 482 33 Td (Strona {index + 1} / {len(pages)}) Tj ET",
+        ))
         stream = "\n".join(commands).encode("ascii")
         page_object = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
@@ -393,7 +503,12 @@ def build_pdf(lines: list[str]) -> bytes:
 def render_pdf(result: AnalysisResult) -> bytes:
     """Renderuje wynik jako samowystarczalny dokument PDF."""
 
-    return build_pdf(pdf_lines(result))
+    summary = (
+        len(result.findings),
+        sum(item.severity in {"high", "critical"} for item in result.findings),
+        len(result.iocs),
+    )
+    return build_pdf(pdf_lines(result), summary=summary)
 
 
 def atomic_write(path: Path, content: bytes) -> Path:

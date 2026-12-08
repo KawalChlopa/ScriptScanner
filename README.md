@@ -103,9 +103,16 @@ służy do odczytu. Analizator rozbraja w niej IOC, upraszcza literały oraz
 czyści początkowe puste linie i rozpoznane jednowierszowe bloki z fałszywym
 warunkiem, np. `if (false) { 42; }` w JavaScript.
 
-PDF zawiera podsumowanie, dane pliku, wyróżnione detekcje i dowody z historii.
-Sekcja IOC pokazuje typ i rozbrojoną wartość każdego wskaźnika.
-Nagłówek i numeracja powtarzają się na kolejnych stronach A4.
+Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
+krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje
+typ i rozbrojoną wartość każdego wskaźnika. Dłuższe sekcje mają nagłówek
+kontynuacji na kolejnych stronach A4.
+
+Po aktualizacji kodu uruchom analizę ponownie i otwórz raport ze ścieżki
+wypisanej w terminalu. Każdy przebieg tworzy nowy katalog wynikowy. Jeśli
+korzystasz z polecenia `scriptscanner` zainstalowanego przez `pip`, po
+aktualizacji repozytorium zainstaluj pakiet ponownie lub uruchom
+`python src/main.py` bezpośrednio z repozytorium.
 
 ## Własne reguły
 
