@@ -196,8 +196,9 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(
                 artifacts["deobfuscated.txt"].read_text(encoding="utf-8"),
                 "const label = 'Script';\n"
-                "; /* ScriptScanner: usunięto martwy blok */\n"
-                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\n",
+                "; /* ScriptScanner: usunięto martwy blok (linia 2 w oryginale) */\n"
+                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji "
+                "(linia 3 w oryginale) */\n",
             )
             self.assertEqual(
                 {(change.kind, change.line) for change in result.transformations},
@@ -234,7 +235,8 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(
                 result.deobfuscated_text,
                 "const label = 'first\nsecond';\n"
-                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\n"
+                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji "
+                "(linia 2 w oryginale) */\n"
                 "const keep = 7;\n",
             )
             self.assertFalse(any(item.rule_id == "CUSTOM-ANNOTATION" for item in result.findings))

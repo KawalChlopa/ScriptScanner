@@ -90,8 +90,9 @@ flowchart TD
   do odczytu zastępuje zweryfikowane deklaracje pustą instrukcją,
   zachowując pozycje wierszy w zapisie `unused-function`.
 - Kopia do odczytu oznacza pierwszą linię pominiętego fragmentu komentarzem
-  odpowiednim dla języka. Adnotacje prezentacyjne powstają poza tekstem
-  przekazywanym silnikom, regułom detekcji i ekstrakcji IOC.
+  odpowiednim dla języka i wskazuje zakres linii w źródle. Adnotacje
+  prezentacyjne powstają poza tekstem przekazywanym silnikom, regułom
+  detekcji i ekstrakcji IOC.
 - Zapis raportu otrzymuje bajty z tego samego odczytu co analiza. Publikuje
   `evidence.bin` oraz na końcu `SHA256SUMS` obejmujący dokładną treść plików
   w bieżącym katalogu analizy.

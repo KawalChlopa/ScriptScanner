@@ -26,6 +26,7 @@
     "evidence_files": ["evidence.bin", "SHA256SUMS"],
     "optional_deobfuscated_file": "deobfuscated.txt",
     "deobfuscated_copy_removal_annotations": true,
+    "deobfuscated_copy_annotation_coordinates": "original-lines",
     "automatic_retention": false,
     "atomic_writes": true,
     "presentation_modes": ["terminal-default", "raport"],

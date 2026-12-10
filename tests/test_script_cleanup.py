@@ -26,20 +26,24 @@ class ScriptCleanupTests(unittest.TestCase):
         pruned, removed = remove_unused_functions(cleaned, [UnusedFunction(2, 4)])
         self.assertEqual(
             annotate_removed_code(pruned, "javascript", cleanup, removed),
-            "; /* ScriptScanner: usunięto martwy blok */ // opis wejściowy\r\n"
-            "; /* ScriptScanner: usunięto nieużywaną funkcję */\r\n"
+            "; /* ScriptScanner: usunięto martwy blok (linia 1 w oryginale) */"
+            " // opis wejściowy\r\n"
+            "; /* ScriptScanner: usunięto nieużywaną funkcję (linie 2–4 w oryginale) */\r\n"
             "\r\n\r\n"
-            "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\r\n",
+            "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji "
+            "(linia 5 w oryginale) */\r\n",
         )
 
     def test_annotations_follow_language_comment_syntax(self) -> None:
         cases = (
             ("powershell", "    while ($false) {}  # opis\n",
-             "    <# ScriptScanner: usunięto pętlę o zerowej liczbie iteracji #>  # opis\n"),
+             "    <# ScriptScanner: usunięto pętlę o zerowej liczbie iteracji "
+             "(linia 1 w oryginale) #>  # opis\n"),
             ("bash", "while [[ 1 -eq 0 ]]; do :; done\n",
-             "[[ 1 == 1 ]] # ScriptScanner: usunięto pętlę o zerowej liczbie iteracji\n"),
+             "[[ 1 == 1 ]] # ScriptScanner: usunięto pętlę o zerowej liczbie iteracji "
+             "(linia 1 w oryginale)\n"),
             ("bash", "if [[ 1 == 0 ]]; then :; fi  # opis\n",
-             "[[ 1 == 1 ]]  # opis | ScriptScanner: usunięto martwy blok\n"),
+             "[[ 1 == 1 ]]  # opis | ScriptScanner: usunięto martwy blok (linia 1 w oryginale)\n"),
             ("javascript", "const value = 2;  \n", "const value = 2;\n"),
         )
         for language, source, expected in cases:

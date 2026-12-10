@@ -130,6 +130,7 @@ liczbie iteracji i nieużywane funkcje lokalne obok działających części
 raportu magazynowego. W JSON wpisy `dead-code` oraz `unused-function`
 podają numery linii uproszczeń. Krótki komentarz ScriptScanner pojawia się
 w pierwszej linii usuniętego bloku, pętli lub funkcji w `deobfuscated.txt`.
+Podaje numer lub zakres linii w oryginalnym skrypcie.
 
 Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
 krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje

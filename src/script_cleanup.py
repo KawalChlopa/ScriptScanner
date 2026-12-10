@@ -460,12 +460,15 @@ def annotate_removed_code(
         else:
             detail = "usunięto martwy blok"
 
+        last_line = number + change.original.count("\n")
+        location = f"linia {number}" if last_line == number else f"linie {number}–{last_line}"
+        label = f"ScriptScanner: {detail} ({location} w oryginale)"
         statement = change.transformed.partition("\n")[0].removesuffix("\r")
         current = lines[number - 1]
-        comment = template.format(f"ScriptScanner: {detail}")
+        comment = template.format(label)
         if language == "bash" and "#" in current:
             body = current.removesuffix("\r")
-            lines[number - 1] = f"{body} | ScriptScanner: {detail}{current[len(body):]}"
+            lines[number - 1] = f"{body} | {label}{current[len(body):]}"
         elif statement:
             lines[number - 1] = f"{statement} {comment}{current[len(statement):]}"
         else:

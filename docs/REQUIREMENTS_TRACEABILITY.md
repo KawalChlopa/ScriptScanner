@@ -14,7 +14,7 @@ w tym repozytorium.
 | F-05 | rozpoznanie obfuskacji | Base64, escapes, konkatenacja, długa linia | `ObfuscationTests` | pełne dla zadeklarowanego zakresu |
 | F-06 | pasywna defuskacja | Base64, `\x`, `\u`, proste literały | `test_deobfuscate_*` | pełne dla zadeklarowanego zakresu |
 | F-07 | IP, domeny i URL z obu reprezentacji | `ioc.py`, `pipeline.py` | `IocTests`, pipeline | pełne |
-| F-08 | niezależny zapis wyników i przekształceń | wersjonowane raporty, `deobfuscated.txt` z adnotacjami, `evidence.bin`, `SHA256SUMS` | `ReportingTests`, `PipelineTests` | pełne |
+| F-08 | niezależny zapis wyników i przekształceń | wersjonowane raporty, `deobfuscated.txt` z numerami linii usunięć, `evidence.bin`, `SHA256SUMS` | `ReportingTests`, `PipelineTests` | pełne |
 | #1 | reguły użytkownika i czytelniejsza kopia | `--rules`, porządkowanie kopii | `PipelineTests`, `CliTests` | reguły literalne, ograniczone przekształcenia |
 | #2 | uproszczenia w całej kopii | bloki i pętle nieaktywne, zbędne odstępy, nieużywane deklaracje JavaScript | `ScriptCleanupTests`, `PipelineTests`, `UnusedFunctionEngineTests` | funkcje wymagają opcjonalnej Esprimy |
 | F-09 | raport wzorców, defuskacji i IOC | terminal, JSON i PDF; wszystkie obserwable rozbrojone | `ReportingTests`, `SanitizationTests` | zmienione decyzją użytkownika: HTML usunięty |

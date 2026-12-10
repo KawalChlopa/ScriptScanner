@@ -5,7 +5,8 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 ## Niewydane
 
 - W czytelnej kopii dodano krótkie adnotacje w miejscach pominiętych
-  bloków martwego kodu, pętli i nieużywanych funkcji.
+  bloków martwego kodu, pętli i nieużywanych funkcji. Wskazują numery
+  linii w oryginalnym skrypcie.
 - Esprima pozwala usuwać z kopii do odczytu nieużywane funkcje lokalne
   JavaScript, zachowując ich zdekodowaną treść w analizie detekcji i IOC.
 - Dodano upraszczanie rozpoznanych pętli o zerowej liczbie iteracji w
