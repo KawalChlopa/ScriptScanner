@@ -30,6 +30,8 @@ w osobnym procesie Esprimy. Zachowuje deklaracje dostępne spoza pliku,
 potencjalne odwołania przez nazwę oraz funkcje w źródłach ze składnią
 dynamiczną lub niedostępnym drzewem. Uproszczenie dotyczy kopii do odczytu.
 Detekcje i IOC nadal obejmują oryginalną oraz zdekodowaną treść deklaracji.
+Komentarze ScriptScanner o usuniętych fragmentach pojawiają się w kopii do
+odczytu po przygotowaniu danych do analizy.
 
 ## Granice zaufania
 

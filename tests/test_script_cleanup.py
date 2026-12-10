@@ -7,12 +7,46 @@ from models import UnusedFunction
 from script_cleanup import (
     _constant_condition,
     _constant_for_condition,
+    annotate_removed_code,
     clean_script,
     remove_unused_functions,
 )
 
 
 class ScriptCleanupTests(unittest.TestCase):
+    def test_annotations_preserve_lines_and_hide_edits_inside_removed_functions(self) -> None:
+        source = (
+            "if (false) {} // opis wejściowy\r\n"
+            "function hidden() {\r\n"
+            "    while (false) { 1; }\r\n"
+            "}\r\n"
+            "for (let i = 0; i < 0; i++) {}\r\n"
+        )
+        cleaned, cleanup = clean_script(source, "javascript")
+        pruned, removed = remove_unused_functions(cleaned, [UnusedFunction(2, 4)])
+        self.assertEqual(
+            annotate_removed_code(pruned, "javascript", cleanup, removed),
+            "; /* ScriptScanner: usunięto martwy blok */ // opis wejściowy\r\n"
+            "; /* ScriptScanner: usunięto nieużywaną funkcję */\r\n"
+            "\r\n\r\n"
+            "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\r\n",
+        )
+
+    def test_annotations_follow_language_comment_syntax(self) -> None:
+        cases = (
+            ("powershell", "    while ($false) {}  # opis\n",
+             "    <# ScriptScanner: usunięto pętlę o zerowej liczbie iteracji #>  # opis\n"),
+            ("bash", "while [[ 1 -eq 0 ]]; do :; done\n",
+             "[[ 1 == 1 ]] # ScriptScanner: usunięto pętlę o zerowej liczbie iteracji\n"),
+            ("bash", "if [[ 1 == 0 ]]; then :; fi  # opis\n",
+             "[[ 1 == 1 ]]  # opis | ScriptScanner: usunięto martwy blok\n"),
+            ("javascript", "const value = 2;  \n", "const value = 2;\n"),
+        )
+        for language, source, expected in cases:
+            with self.subTest(language=language, source=source):
+                cleaned, cleanup = clean_script(source, language)
+                self.assertEqual(annotate_removed_code(cleaned, language, cleanup, ()), expected)
+
     def test_function_removal_preserves_line_endings_and_prevents_new_directives(self) -> None:
         source = "function outer() {\r\n    function hidden() {\r\n        42;\n    }\r\n"
         source += "    'use strict';\n    return 'ok';\r\n}\r\n"

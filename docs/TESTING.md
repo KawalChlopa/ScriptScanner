@@ -23,7 +23,7 @@ funkcji sieciowych. NTP i HTTPS są zastępowane kontrolowanymi atrapami.
 | `rules.py` | reguły, linie, fragmenty, skanowanie | `RulesTests` |
 | `engines.py`, `engine_rules.py` | reguły pięciu silników, bezpieczne argumenty i limity, awarie, zakresy nieużywanych deklaracji | `EngineAdapterTests`, `UnusedFunctionEngineTests`, `InstalledEngineTests` |
 | `obfuscation.py` | współczynnik, Base64, sygnały, 3 transformacje | `ObfuscationTests` |
-| `script_cleanup.py` | stałe warunki, bloki i pętle o zerowej liczbie iteracji, ochrona inicjalizacji i `do ... while`, formatowanie i limit zmian | `ScriptCleanupTests`, `PipelineTests` |
+| `script_cleanup.py` | stałe warunki, nieaktywne bloki i pętle, formatowanie, limit zmian i komentarze w miejscach usunięć | `ScriptCleanupTests`, `PipelineTests` |
 | `ioc.py` | normalizacja, ekstrakcja, scalanie | `IocTests` |
 | `sanitization.py` | URL, domeny, IPv4/IPv6, struktury i normalizacja wejścia | `SanitizationTests` |
 | `connections.py` | czas, odczyt z limitami, dokładne i hostowe dopasowanie, rodzaje dowodów | `ConnectionTests`, `EvidenceTests` |

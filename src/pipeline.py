@@ -26,7 +26,12 @@ from obfuscation import deobfuscate, detect_obfuscation
 from reporting import write_reports
 from reputation import check_reputation
 from rules import default_rules, load_custom_rules, scan_suspicious
-from script_cleanup import MAX_CLEANUP_EDITS, clean_script, remove_unused_functions
+from script_cleanup import (
+    MAX_CLEANUP_EDITS,
+    annotate_removed_code,
+    clean_script,
+    remove_unused_functions,
+)
 from timing import get_timestamp
 
 
@@ -96,7 +101,7 @@ def _analyze_file(
         evidence_decoded = set(decoded)
         preview_only = tuple(item for item in readable_decoded if item not in evidence_decoded)
     else:
-        readable_text, preview_only = analysis_text, ()
+        readable_text, readable_decoded, preview_only = analysis_text, decoded, ()
     transformations = tuple(sorted(
         (*cleanup, *decoded, *removed, *preview_only),
         key=lambda item: (item.line, item.kind),
@@ -125,6 +130,14 @@ def _analyze_file(
         extract_iocs(readable_text, "deobfuscated") if readable_text != engine_text else ()
     )
     iocs = merge_iocs(original_iocs, transformed_iocs, readable_iocs)
+
+    # Keep presentation comments out of the evidence passed to detection engines and rules.
+    moves_lines = any("\n" in item.original or "\n" in item.transformed for item in readable_decoded)
+    annotation_source = pruned if moves_lines else readable_text
+    annotated = annotate_removed_code(annotation_source, source.language, cleanup, removed)
+    display_text = readable_text
+    if annotated != annotation_source:
+        display_text = deobfuscate(annotated)[0] if moves_lines else annotated
 
     announce(5, "Sprawdzenie historii polaczen i uruchomienia; opcjonalna reputacja")
     events = []
@@ -195,7 +208,7 @@ def _analyze_file(
         connection_matches=connection_matches,
         reputation=reputation,
         warnings=tuple(warnings),
-        deobfuscated_text=readable_text if transformations else None,
+        deobfuscated_text=display_text if transformations else None,
         execution_check=execution_check,
         history_sources=tuple(history_sources),
         engine_runs=engine_runs,

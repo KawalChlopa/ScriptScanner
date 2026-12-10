@@ -128,7 +128,8 @@ z treści pominiętych funkcji.
 Próbka `examples/dead_code_across_file.js` zawiera pętle o zerowej
 liczbie iteracji i nieużywane funkcje lokalne obok działających części
 raportu magazynowego. W JSON wpisy `dead-code` oraz `unused-function`
-podają numery linii uproszczeń.
+podają numery linii uproszczeń. Krótki komentarz ScriptScanner pojawia się
+w pierwszej linii usuniętego bloku, pętli lub funkcji w `deobfuscated.txt`.
 
 Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
 krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje

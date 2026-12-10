@@ -120,6 +120,8 @@ Opcja `--rules` odczytuje jeden lokalny plik JSON UTF-8. Limit wynosi
 z biblioteki standardowej.
 
 Wszystkie raporty terminalowe i plikowe rozbrajają URL, domeny oraz adresy IP.
+`deobfuscated.txt` zawiera adnotacje w składni komentarzy wejściowego języka,
+na pierwszej linii widocznego usunięcia.
 Parser logów rozpoznaje zapis `hxxp(s)`, `[.]` i `[:]` bez zapisywania ponownie
 uzbrojonych wartości. Dla każdego IOC raport zapisuje rodzaj dowodu, status,
 liczbę sprawdzonych źródeł i dopasowań. `execution_check` opisuje dowody

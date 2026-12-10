@@ -25,6 +25,7 @@
     "report_filenames": ["raport.json", "raport.pdf"],
     "evidence_files": ["evidence.bin", "SHA256SUMS"],
     "optional_deobfuscated_file": "deobfuscated.txt",
+    "deobfuscated_copy_removal_annotations": true,
     "automatic_retention": false,
     "atomic_writes": true,
     "presentation_modes": ["terminal-default", "raport"],

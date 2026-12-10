@@ -232,6 +232,7 @@ class UnusedFunctionEngineTests(unittest.TestCase):
             copy = artifacts["deobfuscated.txt"].read_text(encoding="utf-8")
             self.assertEqual(copy.count("\n"), source.count("\n"))
             self.assertNotIn("retired", copy)
+            self.assertIn("/* ScriptScanner: usunięto nieużywaną funkcję */", copy)
             self.assertIn("return active();", copy)
             self.assertEqual(artifacts["evidence.bin"].read_bytes(), source.encode())
             kinds = {(item.kind, item.line) for item in result.transformations}

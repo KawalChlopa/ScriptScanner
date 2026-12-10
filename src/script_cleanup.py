@@ -131,6 +131,12 @@ DEAD_BLOCK = {
              re.compile(BASH_EMPTY_FOR + STATEMENT_END, re.M)),
 }
 NO_OP = {"javascript": ";", "powershell": "", "bash": "[[ 1 == 1 ]]"}
+LOOP_START = re.compile(r"[ \t]*(?:for|while|until)\b", re.IGNORECASE)
+REMOVAL_COMMENT = {
+    "javascript": "/* {} */",
+    "powershell": "<# {} #>",
+    "bash": "# {}",
+}
 ESCAPE = {"javascript": "\\", "powershell": "`", "bash": "\\"}
 
 
@@ -428,3 +434,41 @@ def remove_unused_functions(
             "\n".join(replacement),
         ))
     return "\n".join(lines), tuple(changes)
+
+
+def annotate_removed_code(
+    text: str, language: str, cleanup: tuple[Transformation, ...],
+    removed: tuple[Transformation, ...],
+) -> str:
+    """Mark omissions on their first line in the readable copy."""
+    annotations = {change.line: change for change in cleanup if change.kind == "dead-code"}
+    for function in removed:
+        last_line = function.line + function.original.count("\n")
+        for line in range(function.line, last_line + 1):
+            annotations.pop(line, None)
+        annotations[function.line] = function
+    if not annotations:
+        return text
+
+    template = REMOVAL_COMMENT[language]
+    lines = text.split("\n")
+    for number, change in annotations.items():
+        if change.kind == "unused-function":
+            detail = "usunięto nieużywaną funkcję"
+        elif LOOP_START.match(change.original):
+            detail = "usunięto pętlę o zerowej liczbie iteracji"
+        else:
+            detail = "usunięto martwy blok"
+
+        statement = change.transformed.partition("\n")[0].removesuffix("\r")
+        current = lines[number - 1]
+        comment = template.format(f"ScriptScanner: {detail}")
+        if language == "bash" and "#" in current:
+            body = current.removesuffix("\r")
+            lines[number - 1] = f"{body} | ScriptScanner: {detail}{current[len(body):]}"
+        elif statement:
+            lines[number - 1] = f"{statement} {comment}{current[len(statement):]}"
+        else:
+            indent = change.original[:len(change.original) - len(change.original.lstrip(" \t"))]
+            lines[number - 1] = f"{indent}{comment}{current}"
+    return "\n".join(lines)

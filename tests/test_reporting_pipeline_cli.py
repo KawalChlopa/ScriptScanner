@@ -194,7 +194,10 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(script.read_bytes(), source)
             self.assertEqual(artifacts["evidence.bin"].read_bytes(), source)
             self.assertEqual(
-                artifacts["deobfuscated.txt"].read_bytes(), b"const label = 'Script';\n;\n;\n",
+                artifacts["deobfuscated.txt"].read_text(encoding="utf-8"),
+                "const label = 'Script';\n"
+                "; /* ScriptScanner: usunięto martwy blok */\n"
+                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\n",
             )
             self.assertEqual(
                 {(change.kind, change.line) for change in result.transformations},
@@ -211,6 +214,31 @@ class PipelineTests(unittest.TestCase):
             with patch("pipeline.MAX_CLEANUP_EDITS", 1), patch("script_cleanup.MAX_CLEANUP_EDITS", 1):
                 result = analyze_file(script, settings)
             self.assertTrue(any("limit 1 zmian" in warning for warning in result.warnings))
+
+    def test_copy_annotations_follow_decoded_line_breaks_and_stay_out_of_detections(self) -> None:
+        source = b"const label = 'first\\x0asecond';\nwhile (false) { 42; }\nconst keep = 7;\n"
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("pipeline.scan_engines", return_value=((), ())) as scan,
+        ):
+            root = Path(directory)
+            script = root / "example.js"
+            script.write_bytes(source)
+            rules_file = root / "rules.json"
+            rules_file.write_text(json.dumps([{
+                "id": "CUSTOM-ANNOTATION", "title": "Adnotacja", "description": "Adnotacja kopii",
+                "severity": "medium", "languages": ["javascript"], "literal": "ScriptScanner",
+            }]), encoding="utf-8")
+            settings = AnalysisConfig(rules_file=rules_file, output_dir=root / "reports")
+            result = analyze_file(script, settings)
+            self.assertEqual(
+                result.deobfuscated_text,
+                "const label = 'first\nsecond';\n"
+                "; /* ScriptScanner: usunięto pętlę o zerowej liczbie iteracji */\n"
+                "const keep = 7;\n",
+            )
+            self.assertFalse(any(item.rule_id == "CUSTOM-ANNOTATION" for item in result.findings))
+            self.assertNotIn("ScriptScanner", scan.call_args.args[0])
 
     def test_custom_rules_use_literals_and_scan_both_representations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
