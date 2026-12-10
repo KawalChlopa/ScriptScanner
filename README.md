@@ -99,9 +99,17 @@ Każdy tryb zapisu raportu tworzy kopię dowodową i manifest. W katalogu
 wynikowym można sprawdzić pliki poleceniem `sha256sum -c SHA256SUMS` lub
 porównać wartości z wynikiem `Get-FileHash -Algorithm SHA256` w PowerShell.
 `evidence.bin` może zawierać szkodliwy kod i surowe IOC. Kopia po defuskacji
-służy do odczytu. Analizator rozbraja w niej IOC, upraszcza literały oraz
-czyści początkowe puste linie i rozpoznane jednowierszowe bloki z fałszywym
-warunkiem, np. `if (false) { 42; }` w JavaScript.
+służy do odczytu. Analizator rozbraja w niej IOC, upraszcza literały i usuwa
+zbędne końcowe odstępy. Na całej długości pliku szuka samodzielnych bloków
+martwego kodu, w tym wielowierszowych. Przykładowe warunki to
+`false || (2 === 3)` w JavaScript, `$false -or (2 -eq 3)` w PowerShell
+i `[[ 2 -eq 3 && 1 != 0 ]]` w Bash.
+
+Uproszczenie obejmuje bloki puste lub z samymi wyrażeniami liczbowymi w
+JavaScript i PowerShell oraz bloki z pojedynczym `:` w Bash. Zachowuje podział
+na linie, pomija alternatywne gałęzie i omija komentarze oraz rozpoznane
+literały wielowierszowe. Przy niejednoznacznej składni zakres porządkowania
+może się skończyć wcześniej.
 
 Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
 krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje

@@ -23,6 +23,7 @@ funkcji sieciowych. NTP i HTTPS są zastępowane kontrolowanymi atrapami.
 | `rules.py` | reguły, linie, fragmenty, skanowanie | `RulesTests` |
 | `engines.py`, `engine_rules.py` | reguły pięciu silników, bezpieczne argumenty, limit wejścia i wyjścia, timeout, awarie, stan w raporcie | `EngineAdapterTests`, `InstalledEngineTests` |
 | `obfuscation.py` | współczynnik, Base64, sygnały, 3 transformacje | `ObfuscationTests` |
+| `script_cleanup.py` | złożone stałe warunki, wielowierszowe bloki, literały i komentarze, formatowanie, zachowanie linii i limit zmian | `ScriptCleanupTests`, `PipelineTests` |
 | `ioc.py` | normalizacja, ekstrakcja, scalanie | `IocTests` |
 | `sanitization.py` | URL, domeny, IPv4/IPv6, struktury i normalizacja wejścia | `SanitizationTests` |
 | `connections.py` | czas, odczyt z limitami, dokładne i hostowe dopasowanie, rodzaje dowodów | `ConnectionTests`, `EvidenceTests` |
@@ -30,7 +31,7 @@ funkcji sieciowych. NTP i HTTPS są zastępowane kontrolowanymi atrapami.
 | `timing.py` | format UTC, system, NTP, fallback | `TimingTests` |
 | `reputation.py` | żądania, limit JSON, mapowanie, błędy | `ReputationTests` |
 | `reporting.py` | sekcja IOC, rozbrojenie, szerokość tekstu i kontynuacja sekcji PDF, atomowy zapis, zgodność kopii dowodowej i manifestu | `ReportingTests`, `EvidenceTests`, `PipelineTests` |
-| `rules.py`, `obfuscation.py` | reguły literalne, odrzucanie wadliwego wejścia, ograniczona edycja prefiksu | `PipelineTests`, `RulesTests`, `ObfuscationTests` |
+| `rules.py`, `obfuscation.py` | reguły literalne, odrzucanie wadliwego wejścia, dekodowanie literałów | `PipelineTests`, `RulesTests`, `ObfuscationTests` |
 | `reporting.py` | statusy narzędzi dla wejścia i opcjonalnej kopii po defuskacji | `EngineAdapterTests` |
 | `pipeline.py` | scalanie, analiza, callback postępu, zapis, ostrzeżenia | `PipelineTests` |
 | `main.py` | domyślny terminal, `--mode raport`, typy, konfiguracja i kody wyjścia | `CliTests` |

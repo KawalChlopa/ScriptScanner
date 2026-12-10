@@ -6,15 +6,19 @@ zmianę plików względem zapisanych wartości. Wiarygodna weryfikacja wymaga
 przechowywania manifestu w zaufanym miejscu.
 
 Plik `--rules` jest ograniczonym wejściem JSON. Wzorce są dopasowywane jako
-tekst literalny. Defuskacja i porządkowanie prefiksu tworzą reprezentację
-do analizy statycznej.
+tekst literalny. Defuskacja i porządkowanie rozpoznanych fragmentów tworzą
+kopię do analizy statycznej.
 
 ## Najważniejsza właściwość
 
 Analizowany kod jest przekazywany jako dane. Silniki statyczne otrzymują bajty
 na standardowym wejściu albo kopię w katalogu roboczym. Argumenty procesu
 zawierają stały program adaptera, reguły lub nazwy kontrolowane przez aplikację.
-Defuskacja operuje na kopii łańcucha znaków.
+Defuskacja operuje na kopii łańcucha znaków. Porządkowanie rozpoznaje
+komentarze, literały wielowierszowe i here-docy bez użycia interpretera.
+Składnia o niejednoznacznym końcu chroni pozostały tekst przed
+porządkowaniem. Warunki mają limit 512 znaków i 64 tokenów, a po 1000
+zmianach porządkowania raport zawiera ostrzeżenie.
 
 ## Granice zaufania
 

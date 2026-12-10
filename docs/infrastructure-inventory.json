@@ -89,6 +89,9 @@
   ],
   "limits": {
     "script_bytes": 5000000,
+    "script_cleanup_max_condition_characters": 512,
+    "script_cleanup_max_condition_tokens": 64,
+    "script_cleanup_max_edits": 1000,
     "connection_log_bytes": 10000000,
     "connection_log_lines": 100000,
     "reputation_response_bytes": 1000000,

@@ -70,6 +70,10 @@ przekroczenie między kontrolami jest możliwe. Domyślnie odczytujemy ostatnie
 - `ruff` i `coverage` - zalecane lokalne narzędzia jakości, nie są wymagane do
   uruchomienia i nie są instalowane przez aplikację.
 
+Porządkowanie kopii działa w module `script_cleanup.py` z biblioteką
+standardową Pythona. Składa się z analizy tekstu, sprawdzenia stałych
+warunków i zastosowania maksymalnie 1000 zmian na plik.
+
 ## Integracje wychodzące
 
 | Integracja | Protokół/cel | Włączanie | Wysyłane dane | Sekret |

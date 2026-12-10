@@ -14,10 +14,11 @@ from errors import InputFileError
 from fileio import read_script
 from ioc import extract_iocs, merge_iocs
 from models import AnalysisResult, ConnectionRecord, Finding, HistorySource, ScriptInput, SourceMetadata
-from obfuscation import clean_script_prefix, deobfuscate, detect_obfuscation
+from obfuscation import deobfuscate, detect_obfuscation
 from reporting import write_reports
 from reputation import check_reputation
 from rules import default_rules, load_custom_rules, scan_suspicious
+from script_cleanup import MAX_CLEANUP_EDITS, clean_script
 from timing import get_timestamp
 
 
@@ -71,7 +72,9 @@ def _analyze_file(
 
     announce(2, "Wykrywanie obfuskacji i bezpieczna defuskacja kopii")
     signals = detect_obfuscation(source.text)
-    cleaned, cleanup = clean_script_prefix(source.text, source.language)
+    cleaned, cleanup = clean_script(source.text, source.language)
+    if len(cleanup) == MAX_CLEANUP_EDITS:
+        warnings.append(f"Osiagnieto limit {MAX_CLEANUP_EDITS} zmian porzadkujacych kopie")
     transformed_text, decoded = deobfuscate(cleaned)
     transformations = tuple(sorted((*cleanup, *decoded), key=lambda item: (item.line, item.kind)))
     announce(3, "Sprawdzanie regul i lokalnych silnikow analizy statycznej")

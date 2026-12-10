@@ -4,8 +4,9 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 
 ## Niewydane
 
-- Dodano ostrożne uproszczenie rozpoznanych bloków martwego kodu oraz odstępów
-  na początku kopii skryptu.
+- Rozszerzono porządkowanie kopii na cały plik w JavaScript, PowerShell i
+  Bash. Obejmuje rozpoznane bloki wielowierszowe, złożone warunki stałe i
+  końcowe odstępy, z zachowaniem podziału na linie.
 - Dodano kopię dowodową i manifest SHA-256 w każdym trybie zapisu raportu.
 - Dodano lokalne reguły literalne z pliku JSON przez `--rules`.
 - Odświeżono raport PDF o podsumowanie, wyróżnione detekcje i numerację stron.

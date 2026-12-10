@@ -45,6 +45,7 @@ flowchart TD
 | `rules.py` | deterministyczne reguły podejrzanego kodu | tekst, język | `Finding[]` |
 | `engines.py`, `engine_rules.py` | uruchomienie lokalnych silników, reguły i mapowanie wyników | bajty, tekst, język, katalog wyjściowy | `Finding[]`, `EngineRun[]` |
 | `obfuscation.py` | sygnały i bezpieczne transformacje literałów | tekst | sygnały, kopia, transformacje |
+| `script_cleanup.py` | kontekst leksykalny, stałe warunki i porządkowanie kopii | tekst, język | kopia, transformacje |
 | `ioc.py` | URL, domeny, IPv4 i normalizacja | tekst | `IOC[]` |
 | `sanitization.py` | rozbrajanie URL, domen i IPv4/IPv6 przed wyjściem | tekst/struktura | bezpieczna prezentacja |
 | `connections.py` | odczyt logów, korelacja i status każdego IOC | logi, IOC | `ConnectionCheck[]`, `ConnectionMatch[]` |
@@ -74,8 +75,12 @@ flowchart TD
 - Wyniki pośrednie i raporty nigdy nie nadpisują źródła.
 - Domyślny katalog wynikowy to `raport/`; pliki raportów to `raport.json` i `raport.pdf`.
 - Reguły literalne z `--rules` dołączają do reguł wbudowanych przed analizą
-  obu reprezentacji. Defuskacja upraszcza rozpoznany prefiks z zachowaniem
-  podziału na wiersze, następnie dekoduje obsługiwane literały.
+  obu reprezentacji. Defuskacja najpierw porządkuje rozpoznane fragmenty
+  całej kopii z zachowaniem podziału na wiersze, następnie dekoduje
+  obsługiwane literały.
+- Porządkowanie maskuje treść literałów i komentarzy przed wyszukaniem
+  bloków. Własna gramatyka rozpoznaje nawiasy, operatory logiczne i
+  porównania stałych według składni danego języka.
 - Zapis raportu otrzymuje bajty z tego samego odczytu co analiza. Publikuje
   `evidence.bin` oraz na końcu `SHA256SUMS` obejmujący dokładną treść plików
   w bieżącym katalogu analizy.

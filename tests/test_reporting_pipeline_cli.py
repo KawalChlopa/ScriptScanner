@@ -26,7 +26,6 @@ from models import (
     Transformation,
 )
 from pipeline import analyze_and_write, analyze_file, merge_findings
-from obfuscation import clean_script_prefix
 from reporting import (
     analysis_directory,
     atomic_write,
@@ -176,25 +175,38 @@ class ReportingTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
-    def test_cleanup_only_rewrites_unambiguous_prefix(self) -> None:
-        text = " \t\r\nif (false) { 42; }\r\nconst value = \x60x\nif (false) {}  \n\x60;"
-        cleaned, changes = clean_script_prefix(text, "javascript")
-        self.assertEqual(cleaned, "\r\n;\r\nconst value = \x60x\nif (false) {}  \n\x60;")
-        self.assertEqual([(change.kind, change.line) for change in changes], [
-            ("formatting", 1), ("dead-code", 2),
-        ])
-        for script, language, expected in (
-            ("if ($false) { 42 }\nWrite-Host ok", "powershell", "\nWrite-Host ok"),
-            ("#!/bin/bash\nif [[ 1 == 0 ]]; then :; fi\necho ok", "bash",
-             "#!/bin/bash\n[[ 1 == 1 ]]\necho ok"),
-            ("if (false) {}\n// comment\nelse { used(); }", "javascript",
-             "if (false) {}\n// comment\nelse { used(); }"),
-            ("if ($false) {}\n    elseif ($true) { 1 }", "powershell",
-             "if ($false) {}\n    elseif ($true) { 1 }"),
+    def test_cleanup_writes_readable_copy_and_preserves_original_evidence(self) -> None:
+        source = b"const label = 'Scr' + 'ipt';  \nif (false || 1 === 2) { 42; }\n"
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("pipeline.scan_engines", return_value=((), ())),
         ):
-            with self.subTest(language=language, script=script):
-                self.assertEqual(clean_script_prefix(script, language)[0], expected)
-        self.assertEqual(clean_script_prefix(text, "unknown"), (text, ()))
+            root = Path(directory)
+            script = root / "example.js"
+            script.write_bytes(source)
+            settings = AnalysisConfig(output_dir=root / "reports", report_formats=("json",))
+            result, outputs = analyze_and_write(script, settings)
+            artifacts = {path.name: path for path in outputs}
+            self.assertEqual(script.read_bytes(), source)
+            self.assertEqual(artifacts["evidence.bin"].read_bytes(), source)
+            self.assertEqual(
+                artifacts["deobfuscated.txt"].read_bytes(), b"const label = 'Script';\n;\n",
+            )
+            self.assertEqual(
+                {(change.kind, change.line) for change in result.transformations},
+                {("formatting", 1), ("string-concatenation", 1), ("dead-code", 2)},
+            )
+            self.assertTrue(all(path.is_relative_to(settings.output_dir) for path in outputs))
+
+            unchanged = root / "active.js"
+            unchanged.write_text("if (true || 1 === 2) { 42; }\n", encoding="utf-8")
+            result = analyze_file(unchanged, settings)
+            self.assertEqual(result.transformations, ())
+            self.assertIsNone(result.deobfuscated_text)
+
+            with patch("pipeline.MAX_CLEANUP_EDITS", 1), patch("script_cleanup.MAX_CLEANUP_EDITS", 1):
+                result = analyze_file(script, settings)
+            self.assertTrue(any("limit 1 zmian" in warning for warning in result.warnings))
 
     def test_custom_rules_use_literals_and_scan_both_representations(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
