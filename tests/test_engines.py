@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import importlib.util
 import json
 import os
 import subprocess
@@ -17,16 +19,27 @@ from engines import (
     engine_command,
     engine_temp_directory,
     parse_engine_output,
+    parse_unused_functions,
     run_engine,
     scan_engines,
     trusted_executable,
 )
-from models import EngineRun, Finding
-from pipeline import analyze_file
+from models import EngineRun, Finding, UnusedFunction
+from pipeline import analyze_and_write, analyze_file
 from reporting import render_json, render_pdf, render_terminal
 
 
 class EngineAdapterTests(unittest.TestCase):
+    def test_unused_function_spans_are_bounded_and_non_overlapping(self) -> None:
+        self.assertEqual(parse_unused_functions("{}", 8), ())
+        self.assertEqual(
+            parse_unused_functions('{"unused_functions": [[1, 3], [5, 6]]}', 8),
+            (UnusedFunction(1, 3), UnusedFunction(5, 6)),
+        )
+        for rows in (False, [[True, 1]], [[2, 1]], [[1, 2], [2, 3]], [[5, 9]], [[1, 1]] * 101):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                parse_unused_functions(json.dumps({"unused_functions": rows}), 8)
+
     def test_commands_use_trusted_programs_and_offline_options(self) -> None:
         with patch("engines.trusted_executable", return_value="/tools/fixed"):
             semgrep = engine_command("semgrep")
@@ -191,6 +204,97 @@ class EngineAdapterTests(unittest.TestCase):
             self.assertIn(b"yara: ZAKONCZONO", pdf)
             original_only = replace(result, engine_runs=(original_run,))
             self.assertNotIn("Kopia po defuskacji", render_terminal(original_only))
+
+
+@unittest.skipUnless(importlib.util.find_spec("esprima"), "requires Esprima")
+class UnusedFunctionEngineTests(unittest.TestCase):
+    def test_pipeline_prunes_the_readable_copy_and_keeps_decoded_evidence(self) -> None:
+        encoded = base64.b64encode(b"https://unused.example/fixture").decode()
+        source = (
+            "export function render() {\n"
+            "    function retired() {\n"
+            f"        return '{encoded}';\n"
+            "    }\n"
+            "    function active() { return 'visible'; }\n"
+            "    return active();\n"
+            "}\n"
+        )
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict("engines.ENGINES_BY_LANGUAGE", {"javascript": ("esprima",)}),
+        ):
+            root = Path(temp)
+            script = root / "sample.mjs"
+            script.write_bytes(source.encode())
+            config = AnalysisConfig(output_dir=root / "reports", report_formats=("json",))
+            result, outputs = analyze_and_write(script, config)
+            artifacts = {path.name: path for path in outputs}
+            copy = artifacts["deobfuscated.txt"].read_text(encoding="utf-8")
+            self.assertEqual(copy.count("\n"), source.count("\n"))
+            self.assertNotIn("retired", copy)
+            self.assertIn("return active();", copy)
+            self.assertEqual(artifacts["evidence.bin"].read_bytes(), source.encode())
+            kinds = {(item.kind, item.line) for item in result.transformations}
+            self.assertEqual(kinds, {("unused-function", 2), ("base64", 3)})
+            self.assertIn("https://unused.example/fixture", {item.value for item in result.iocs})
+            saved = json.loads(artifacts["raport.json"].read_bytes())
+            self.assertIn("hxxps://unused[.]example/fixture", {item["value"] for item in saved["iocs"]})
+
+    def test_esprima_finds_private_functions_and_preserves_possible_calls(self) -> None:
+        source = (
+            "function publicEntry() {\n"
+            "    function neverCalled() {\n"
+            "        return 42;\n"
+            "    }\n"
+            "    function recursiveOnly() { return recursiveOnly(); }\n"
+            "    function registered() { return 7; }\n"
+            "    const callback = registered;\n"
+            "    function early() { return 8; }\n"
+            "    register(callback, early());\n"
+            "    function inline() {} return callback;\n"
+            "}\n"
+            "function publicGlobal() {}\n"
+        )
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict("engines.ENGINES_BY_LANGUAGE", {"javascript": ("esprima",)}),
+        ):
+            spans: list[UnusedFunction] = []
+            _, statuses = scan_engines(
+                source, source.encode(), "javascript", Path(temp), "original",
+                unused_functions=spans,
+            )
+        self.assertEqual([status.status for status in statuses], ["ok"])
+        self.assertEqual(spans, [UnusedFunction(2, 4), UnusedFunction(5, 5)])
+
+    def test_esprima_protects_exports_dynamic_code_and_parse_errors(self) -> None:
+        module = (
+            "export function published() {}\n"
+            "function namedExport() {}\n"
+            "export { namedExport };\n"
+            "function unusedModuleLocal() {}\n"
+        )
+        cases = (
+            (module, False, "ok", [UnusedFunction(4, 4)]),
+            ("function moduleLocal() {}\n", True, "ok", [UnusedFunction(1, 1)]),
+            ("function globalName() {}\n", False, "ok", []),
+            ("function entry() {\n function local() {}\n eval('local()');\n}\n", False, "ok", []),
+            ("function entry() {\n function local() {}\n \\u0065val('local()');\n}\n", False, "ok", []),
+            ("function entry() {\n function local() {}\n const =;\n}\n", False, "partial", []),
+        )
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict("engines.ENGINES_BY_LANGUAGE", {"javascript": ("esprima",)}),
+        ):
+            for source, module_mode, status, expected in cases:
+                with self.subTest(source=source, module_mode=module_mode):
+                    spans: list[UnusedFunction] = []
+                    _, statuses = scan_engines(
+                        source, source.encode(), "javascript", Path(temp), "original",
+                        unused_functions=spans, javascript_module=module_mode,
+                    )
+                    self.assertEqual([item.status for item in statuses], [status])
+                    self.assertEqual(spans, expected)
 
 
 @unittest.skipUnless(os.environ.get("TEST_STATIC_ENGINES") == "1", "requires installed engines")

@@ -7,7 +7,7 @@ import re
 from collections import deque
 from heapq import merge
 
-from models import Transformation
+from models import Transformation, UnusedFunction
 
 MAX_CLEANUP_EDITS = 1000
 SMART_QUOTES = "‘’‚‛“”„‟"
@@ -403,3 +403,28 @@ def clean_script(text: str, language: str) -> tuple[str, tuple[Transformation, .
             break
     parts.append(text[cursor:])
     return "".join(parts), tuple(changes)
+
+
+def remove_unused_functions(
+    text: str, functions: list[UnusedFunction],
+) -> tuple[str, tuple[Transformation, ...]]:
+    """Blank whole JavaScript declarations while keeping line endings and directive boundaries."""
+    if not functions or NONSTANDARD_LINE_ENDING.search(text):
+        return text, ()
+    lines = text.split("\n")
+    if any(not 1 <= function.first_line <= function.last_line <= len(lines)
+           for function in functions):
+        return text, ()
+    changes = []
+    for function in functions:
+        start, end = function.first_line - 1, function.last_line
+        original_lines = lines[start:end]
+        indent = original_lines[0][:len(original_lines[0]) - len(original_lines[0].lstrip(" \t"))]
+        replacement = ["\r" if line.endswith("\r") else "" for line in original_lines]
+        replacement[0] = f"{indent};{replacement[0]}"
+        lines[start:end] = replacement
+        changes.append(Transformation(
+            "unused-function", function.first_line, "\n".join(original_lines),
+            "\n".join(replacement),
+        ))
+    return "\n".join(lines), tuple(changes)

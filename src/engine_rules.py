@@ -99,27 +99,63 @@ SEMGREP_RULES = {
     ],
 }
 
-ESPRIMA_WORKER = """
+MAX_UNUSED_FUNCTIONS = 100
+MAX_UNUSED_FUNCTION_CHARS = 8192
+MAX_TRACKED_JS_NAMES = 20_000
+ESPRIMA_WORKER = f"""
+max_unused_functions = {MAX_UNUSED_FUNCTIONS}
+max_unused_function_chars = {MAX_UNUSED_FUNCTION_CHARS}
+max_tracked_names = {MAX_TRACKED_JS_NAMES}
+""" + """
 import json
+import re
 import sys
 import esprima
 
 source = sys.stdin.buffer.read().decode("utf-8")
 if source.startswith("#!"):
     source = "\\n" + source.partition("\\n")[2]
-try:
-    tree = esprima.parseScript(source, loc=True)
-except esprima.Error:
+mode = sys.argv[1] if len(sys.argv) > 1 else ""
+collect = bool(mode) and not re.search(r"[\\r\\u2028\\u2029]", source)
+parsers = (
+    (esprima.parseModule,) if mode == "module-functions"
+    else (esprima.parseScript, esprima.parseModule)
+)
+for parse in parsers:
     try:
-        tree = esprima.parseModule(source, loc=True)
+        tree = parse(source, loc=True)
     except esprima.Error:
-        print('{"items": [], "incomplete": true}')
-        sys.exit(0)
+        continue
+    break
+else:
+    print('{"items": [], "incomplete": true}')
+    sys.exit(0)
 
 items = []
+declarations = []
+names = {} if collect else None
+function_types = {"FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"}
+if collect and tree.sourceType == "module":
+    declarations.extend(node for node in tree.body if node.type == "FunctionDeclaration")
 pending = [tree]
 while pending and len(items) <= 500:
     node = pending.pop()
+    if names is not None:
+        if node.type in {"WithStatement", "DebuggerStatement"}:
+            names = None
+        elif node.type == "Identifier":
+            name = node.name
+            if name in {"eval", "Function"} or len(names) >= max_tracked_names:
+                names = None
+            else:
+                start = (node.loc.start.line, node.loc.start.column)
+                end = (node.loc.end.line, node.loc.end.column)
+                first, last = names.get(name, (start, end))
+                names[name] = (min(first, start), max(last, end))
+        elif node.type in function_types and node.body.type == "BlockStatement":
+            declarations.extend(
+                child for child in node.body.body if child.type == "FunctionDeclaration"
+            )
     if node.type in {"CallExpression", "NewExpression"}:
         callee = node.callee
         name = None
@@ -141,7 +177,33 @@ while pending and len(items) <= 500:
             pending.append(child)
         elif isinstance(child, list):
             pending.extend(item for item in reversed(child) if isinstance(item, esprima.nodes.Node))
-print(json.dumps({"items": items, "incomplete": False}))
+unused_functions = []
+if names is not None and not pending and declarations:
+    lines = source.split("\\n")
+    previous_end = 0
+    for node in sorted(declarations, key=lambda node: (node.loc.start.line, node.loc.start.column)):
+        if not node.id or node.id.name == "arguments":
+            continue
+        start = (node.loc.start.line, node.loc.start.column)
+        end = (node.loc.end.line, node.loc.end.column)
+        first, last = names[node.id.name]
+        if first < start or last > end or start[0] <= previous_end:
+            continue
+        first_line = lines[start[0] - 1]
+        last_line = lines[end[0] - 1]
+        if (first_line[:start[1]].strip(" \\t") or last_line[end[1] - 1:end[1]] != "}"
+                or last_line[end[1]:].strip(" \\t")):
+            continue
+        # Bound the amount of source recorded as a transformation.
+        if end[0] - start[0] >= max_unused_function_chars:
+            continue
+        if sum(len(line) + 1 for line in lines[start[0] - 1:end[0]]) > max_unused_function_chars:
+            continue
+        unused_functions.append([start[0], end[0]])
+        previous_end = end[0]
+        if len(unused_functions) == max_unused_functions:
+            break
+print(json.dumps({"items": items, "incomplete": False, "unused_functions": unused_functions}))
 """
 
 POWERSHELL_WORKER = r"""

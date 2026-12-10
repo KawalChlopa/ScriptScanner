@@ -18,13 +18,14 @@ from pathlib import Path
 
 from engine_rules import (
     ESPRIMA_WORKER,
+    MAX_UNUSED_FUNCTIONS,
     POWERSHELL_WORKER,
     RULE_DETAILS,
     SEMGREP_RULES,
     YARA_RULES,
     YARA_WORKER,
 )
-from models import EngineRun, Finding
+from models import EngineRun, Finding, UnusedFunction
 
 MAX_INPUT_BYTES = 5_000_000
 MAX_STDOUT_BYTES = 2_000_000
@@ -234,8 +235,30 @@ def parse_engine_output(engine: str, output: str, source: str) -> tuple[tuple[Fi
     return tuple(findings), incomplete or len(rows) > MAX_FINDINGS
 
 
+def parse_unused_functions(output: str, line_count: int) -> tuple[UnusedFunction, ...]:
+    """Validate the bounded whole-line spans returned by Esprima."""
+    payload = json.loads(output)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid unused-function envelope")
+    rows = payload.get("unused_functions", [])
+    if not isinstance(rows, list) or len(rows) > MAX_UNUSED_FUNCTIONS:
+        raise ValueError("Invalid unused-function envelope")
+    functions = []
+    previous_end = 0
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 2 or any(type(line) is not int for line in row):
+            raise ValueError("Invalid unused-function span")
+        first, last = row
+        if not previous_end < first <= last <= line_count:
+            raise ValueError("Invalid unused-function line range")
+        functions.append(UnusedFunction(first, last))
+        previous_end = last
+    return tuple(functions)
+
+
 def scan_engines(
     text: str, raw: bytes, language: str, output_dir: Path, representation: str,
+    *, unused_functions: list[UnusedFunction] | None = None, javascript_module: bool = False,
 ) -> tuple[tuple[Finding, ...], tuple[EngineRun, ...]]:
     """Zbiera detekcje i stan kazdego silnika dla jednej reprezentacji skryptu."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -259,6 +282,9 @@ def scan_engines(
                     if cleaned.startswith("#!"):
                         cleaned = "# " + cleaned[2:]
                     input_data = (SHELLCHECK_HEADER + cleaned).encode("utf-8")
+                collect_functions = engine == "esprima" and unused_functions is not None
+                if collect_functions:
+                    command.append("module-functions" if javascript_module else "functions")
                 output_dir.mkdir(parents=True, exist_ok=True)
                 with engine_temp_directory(output_dir.resolve(), ".scan-") as directory:
                     if engine == "semgrep":
@@ -275,6 +301,10 @@ def scan_engines(
                     else:
                         detected, incomplete = parse_engine_output(engine, response, normalized)
                         findings.extend(detected)
+                        if unused_functions is not None and collect_functions and not incomplete:
+                            unused_functions.extend(
+                                parse_unused_functions(response, normalized.count("\n") + 1)
+                            )
                         if incomplete:
                             status, detail = "partial", "Blad skladni, pominiety plik lub limit detekcji"
         except EngineError as error:

@@ -71,6 +71,10 @@ function formatPrice(cents) {
 }
 
 function buildRows(products) {
+    function legacyRowTitle() {
+        return 'Wycofany układ wiersza';
+    }
+
     const rows = [];
 
     if (
@@ -166,11 +170,20 @@ function compareRows(first, second) {
 }
 
 function formatSummary(categories) {
+    function categoryTitle(name) {
+        return '[' + name + ']';
+    }
+
+    function draftTitle() {
+        return 'Roboczy nagłówek kategorii';
+    }
+
     const lines = [];
     for (const [category, stats] of categories) {
         const { products, units, value, empty } = stats;
         const categoryPrice = formatPrice(value);
-        lines['push'](`${category}: ${products} poz., ${units} szt., braki: ${empty}`);
+        const title = categoryTitle(category);
+        lines['push'](`${title}: ${products} poz., ${units} szt., braki: ${empty}`);
         lines['push'](`Wartość kategorii: ${categoryPrice}`);
     }
     return lines;

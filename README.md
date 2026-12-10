@@ -117,11 +117,18 @@ pierwszym sprawdzeniu warunku. Przykłady to `while (false) { 42; }` i
 `for (; $false; $i++) { 42 }` w PowerShell. Bash obsługuje również
 `until [[ 1 -eq 1 ]]; do :; done` i `for item in; do :; done`.
 Porządkowanie zachowuje inicjalizacje wywołujące polecenie lub przypisujące
-wartość istniejącej zmiennej. Deklaracje funkcji pozostają do analizy.
+wartość istniejącej zmiennej.
 
-Próbka `examples/dead_code_across_file.js` zawiera pętle `while` i `for`
-obok zwykłych pętli raportu magazynowego. Wpisy `dead-code` w JSON podają
-numery linii uproszczonych bloków i pętli.
+W JavaScript opcjonalna Esprima pozwala pomijać w kopii do odczytu
+nieużywane deklaracje funkcji wewnątrz innych funkcji oraz prywatne
+deklaracje modułów. Eksporty, callbacki i przypadki z dynamicznym
+`eval` pozostają w kopii. Raport nadal uwzględnia wskaźniki i detekcje
+z treści pominiętych funkcji.
+
+Próbka `examples/dead_code_across_file.js` zawiera pętle o zerowej
+liczbie iteracji i nieużywane funkcje lokalne obok działających części
+raportu magazynowego. W JSON wpisy `dead-code` oraz `unused-function`
+podają numery linii uproszczeń.
 
 Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
 krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje
@@ -168,7 +175,7 @@ częścią PowerShell i działa przez `pwsh` lub `powershell.exe`.
 | YARA | PowerShell, JavaScript, Bash | Dopasowania sygnatur bajtowych na poziomie pliku |
 | Semgrep | JavaScript, Bash | Dopasowania lokalnych reguł składniowych |
 | ShellCheck | Bash | Diagnostyka składni i ryzykownych praktyk |
-| Esprima | JavaScript | Detekcje wywołań dynamicznych w AST |
+| Esprima | JavaScript | Detekcje wywołań dynamicznych i rozpoznawanie nieużywanych deklaracji w AST |
 | PowerShell Parser API | PowerShell | Detekcje dynamicznych poleceń i tworzenia `ScriptBlock` w AST |
 
 Silniki uruchamiają się automatycznie dla właściwego języka. Analizują

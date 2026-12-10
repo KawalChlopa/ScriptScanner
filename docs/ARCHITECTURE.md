@@ -84,6 +84,11 @@ flowchart TD
   JavaScript warunek może odwoływać się do jednej liczby całkowitej
   zadeklarowanej lokalnie w nagłówku pętli. Pominięte bloki `if` i pętle
   używają tego samego rodzaju transformacji `dead-code`.
+- Esprima może zwrócić ograniczoną listę pełnych zakresów linii
+  nieużywanych deklaracji JavaScript z drzewa oryginału. Analiza uwzględnia
+  zdekodowaną treść tych funkcji przy detekcjach i ekstrakcji IOC. Kopia
+  do odczytu zastępuje zweryfikowane deklaracje pustą instrukcją,
+  zachowując pozycje wierszy w zapisie `unused-function`.
 - Zapis raportu otrzymuje bajty z tego samego odczytu co analiza. Publikuje
   `evidence.bin` oraz na końcu `SHA256SUMS` obejmujący dokładną treść plików
   w bieżącym katalogu analizy.

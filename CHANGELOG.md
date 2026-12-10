@@ -4,6 +4,8 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 
 ## Niewydane
 
+- Esprima pozwala usuwać z kopii do odczytu nieużywane funkcje lokalne
+  JavaScript, zachowując ich zdekodowaną treść w analizie detekcji i IOC.
 - Dodano upraszczanie rozpoznanych pętli o zerowej liczbie iteracji w
   JavaScript, PowerShell i Bash, z zachowaniem numeracji linii.
 - Rozszerzono porządkowanie kopii na cały plik w JavaScript, PowerShell i

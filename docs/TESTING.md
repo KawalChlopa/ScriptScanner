@@ -21,7 +21,7 @@ funkcji sieciowych. NTP i HTTPS są zastępowane kontrolowanymi atrapami.
 | `models.py` | `to_primitive` | `ModelsTests` |
 | `fileio.py` | skróty, dekodowanie, język, mtime, odczyt | `FileIoTests` |
 | `rules.py` | reguły, linie, fragmenty, skanowanie | `RulesTests` |
-| `engines.py`, `engine_rules.py` | reguły pięciu silników, bezpieczne argumenty, limit wejścia i wyjścia, timeout, awarie, stan w raporcie | `EngineAdapterTests`, `InstalledEngineTests` |
+| `engines.py`, `engine_rules.py` | reguły pięciu silników, bezpieczne argumenty i limity, awarie, zakresy nieużywanych deklaracji | `EngineAdapterTests`, `UnusedFunctionEngineTests`, `InstalledEngineTests` |
 | `obfuscation.py` | współczynnik, Base64, sygnały, 3 transformacje | `ObfuscationTests` |
 | `script_cleanup.py` | stałe warunki, bloki i pętle o zerowej liczbie iteracji, ochrona inicjalizacji i `do ... while`, formatowanie i limit zmian | `ScriptCleanupTests`, `PipelineTests` |
 | `ioc.py` | normalizacja, ekstrakcja, scalanie | `IocTests` |
@@ -74,6 +74,9 @@ W CI te testy działają w osobnym zadaniu na Ubuntu. Każda własna reguła sil
 ma przykład pozytywny i negatywny. Dane trafiają do adapterów jako tekst
 lub bajty. Testy obejmują również błąd składni Esprimy, blokadę dyrektyw
 PowerShell oraz próbę wyciszenia diagnostyki ShellCheck z treści próbki.
+`UnusedFunctionEngineTests` wymagają tylko Esprimy. Sprawdzają eksporty,
+callbacki, dynamiczne wywołania i zachowanie zdekodowanych IOC po
+uproszczeniu kopii.
 
 Test uruchamiania adaptera sprawdza usuwanie plików wejścia i wyjścia
 na Windows i Linux po zakończeniu procesu, przekroczeniu czasu i

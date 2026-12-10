@@ -13,12 +13,20 @@ from history import assess_execution, collect_system_history, read_history_log, 
 from errors import InputFileError
 from fileio import read_script
 from ioc import extract_iocs, merge_iocs
-from models import AnalysisResult, ConnectionRecord, Finding, HistorySource, ScriptInput, SourceMetadata
+from models import (
+    AnalysisResult,
+    ConnectionRecord,
+    Finding,
+    HistorySource,
+    ScriptInput,
+    SourceMetadata,
+    UnusedFunction,
+)
 from obfuscation import deobfuscate, detect_obfuscation
 from reporting import write_reports
 from reputation import check_reputation
 from rules import default_rules, load_custom_rules, scan_suspicious
-from script_cleanup import MAX_CLEANUP_EDITS, clean_script
+from script_cleanup import MAX_CLEANUP_EDITS, clean_script, remove_unused_functions
 from timing import get_timestamp
 
 
@@ -75,28 +83,48 @@ def _analyze_file(
     cleaned, cleanup = clean_script(source.text, source.language)
     if len(cleanup) == MAX_CLEANUP_EDITS:
         warnings.append(f"Osiagnieto limit {MAX_CLEANUP_EDITS} zmian porzadkujacych kopie")
-    transformed_text, decoded = deobfuscate(cleaned)
-    transformations = tuple(sorted((*cleanup, *decoded), key=lambda item: (item.line, item.kind)))
+    analysis_text, decoded = deobfuscate(cleaned)
     announce(3, "Sprawdzanie regul i lokalnych silnikow analizy statycznej")
+    unused_functions: list[UnusedFunction] = []
     engine_findings, engine_runs = scan_engines(
         source.text, source.raw, source.language, settings.output_dir, "original",
+        unused_functions=unused_functions, javascript_module=source.path.suffix.lower() == ".mjs",
     )
+    pruned, removed = remove_unused_functions(cleaned, unused_functions)
+    if removed:
+        readable_text, readable_decoded = deobfuscate(pruned)
+        evidence_decoded = set(decoded)
+        preview_only = tuple(item for item in readable_decoded if item not in evidence_decoded)
+    else:
+        readable_text, preview_only = analysis_text, ()
+    transformations = tuple(sorted(
+        (*cleanup, *decoded, *removed, *preview_only),
+        key=lambda item: (item.line, item.kind),
+    ))
+
     original_findings = scan_suspicious(source.text, source.language, rules) + engine_findings
     transformed_findings = ()
+    # Keep decoded content of removed functions available to the static engines.
+    engine_text = analysis_text if cleanup or decoded else readable_text
     if transformations:
         decoded_findings, decoded_runs = scan_engines(
-            transformed_text, transformed_text.encode("utf-8"), source.language,
+            engine_text, engine_text.encode("utf-8"), source.language,
             settings.output_dir, "deobfuscated",
         )
         engine_runs += decoded_runs
-        transformed_findings = scan_suspicious(transformed_text, source.language, rules) + decoded_findings
+        transformed_findings = scan_suspicious(engine_text, source.language, rules) + decoded_findings
+        if readable_text != engine_text:
+            transformed_findings += scan_suspicious(readable_text, source.language, rules)
     findings = merge_findings(original_findings, transformed_findings)
     announce(4, "Ekstrakcja i normalizacja IOC")
     original_iocs = extract_iocs(source.text, "original")
     transformed_iocs = (
-        extract_iocs(transformed_text, "deobfuscated") if transformations else ()
+        extract_iocs(engine_text, "deobfuscated") if transformations else ()
     )
-    iocs = merge_iocs(original_iocs, transformed_iocs)
+    readable_iocs = (
+        extract_iocs(readable_text, "deobfuscated") if readable_text != engine_text else ()
+    )
+    iocs = merge_iocs(original_iocs, transformed_iocs, readable_iocs)
 
     announce(5, "Sprawdzenie historii polaczen i uruchomienia; opcjonalna reputacja")
     events = []
@@ -167,7 +195,7 @@ def _analyze_file(
         connection_matches=connection_matches,
         reputation=reputation,
         warnings=tuple(warnings),
-        deobfuscated_text=transformed_text if transformations else None,
+        deobfuscated_text=readable_text if transformations else None,
         execution_check=execution_check,
         history_sources=tuple(history_sources),
         engine_runs=engine_runs,

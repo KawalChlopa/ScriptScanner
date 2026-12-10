@@ -25,6 +25,12 @@ wywołaniami w inicjalizacji oraz nagłówki, które mogą kończyć konstrukcj�
 `do ... while`. W Bash wyrażenia zależne od zmiennych i rozwijanych list
 pozostają częścią analizowanej kopii.
 
+Porządkowanie funkcji JavaScript korzysta z drzewa składni źródła
+w osobnym procesie Esprimy. Zachowuje deklaracje dostępne spoza pliku,
+potencjalne odwołania przez nazwę oraz funkcje w źródłach ze składnią
+dynamiczną lub niedostępnym drzewem. Uproszczenie dotyczy kopii do odczytu.
+Detekcje i IOC nadal obejmują oryginalną oraz zdekodowaną treść deklaracji.
+
 ## Granice zaufania
 
 Niezaufane są: skrypt, nazwa i ścieżka pliku, logi, ciągi po dekodowaniu,

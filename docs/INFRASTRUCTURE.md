@@ -73,6 +73,9 @@ przekroczenie między kontrolami jest możliwe. Domyślnie odczytujemy ostatnie
 Porządkowanie kopii działa w module `script_cleanup.py` z biblioteką
 standardową Pythona. Składa się z analizy tekstu, sprawdzenia stałych
 warunków bloków i pętli oraz zastosowania maksymalnie 1000 zmian na plik.
+Przy zainstalowanej Esprimie ten sam przebieg parsera oryginalnego
+JavaScript może wskazać do 100 pełnowierszowych deklaracji do pominięcia
+w kopii, po maksymalnie 8192 znaki każda. Analiza nazw ma limit 20 000.
 
 ## Integracje wychodzące
 

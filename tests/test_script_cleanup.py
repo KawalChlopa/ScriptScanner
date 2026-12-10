@@ -3,10 +3,34 @@
 import unittest
 from unittest.mock import patch
 
-from script_cleanup import _constant_condition, _constant_for_condition, clean_script
+from models import UnusedFunction
+from script_cleanup import (
+    _constant_condition,
+    _constant_for_condition,
+    clean_script,
+    remove_unused_functions,
+)
 
 
 class ScriptCleanupTests(unittest.TestCase):
+    def test_function_removal_preserves_line_endings_and_prevents_new_directives(self) -> None:
+        source = "function outer() {\r\n    function hidden() {\r\n        42;\n    }\r\n"
+        source += "    'use strict';\n    return 'ok';\r\n}\r\n"
+        cleaned, changes = remove_unused_functions(source, [UnusedFunction(2, 4)])
+        self.assertEqual(
+            cleaned,
+            "function outer() {\r\n    ;\r\n\n\r\n    'use strict';\n    return 'ok';\r\n}\r\n",
+        )
+        self.assertEqual([(change.kind, change.line) for change in changes], [
+            ("unused-function", 2),
+        ])
+        self.assertEqual(remove_unused_functions(source, []), (source, ()))
+        self.assertEqual(remove_unused_functions(source, [UnusedFunction(2, 12)]), (source, ()))
+        nonstandard = source.replace("\r\n", "\r")
+        self.assertEqual(
+            remove_unused_functions(nonstandard, [UnusedFunction(2, 4)]), (nonstandard, ()),
+        )
+
     def test_javascript_cleans_later_nested_blocks_and_preserves_line_endings(self) -> None:
         source = (
             " \t\r\n"

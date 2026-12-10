@@ -46,6 +46,12 @@ class EngineRun:
 
 
 @dataclass(frozen=True, slots=True)
+class UnusedFunction:
+    first_line: int
+    last_line: int
+
+
+@dataclass(frozen=True, slots=True)
 class ObfuscationSignal:
     kind: str
     confidence: str
