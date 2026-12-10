@@ -176,7 +176,11 @@ class ReportingTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
     def test_cleanup_writes_readable_copy_and_preserves_original_evidence(self) -> None:
-        source = b"const label = 'Scr' + 'ipt';  \nif (false || 1 === 2) { 42; }\n"
+        source = (
+            b"const label = 'Scr' + 'ipt';  \n"
+            b"if (false || 1 === 2) { 42; }\n"
+            b"for (let index = 0; index < 0; index++) { 99; }\n"
+        )
         with (
             tempfile.TemporaryDirectory() as directory,
             patch("pipeline.scan_engines", return_value=((), ())),
@@ -190,11 +194,11 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(script.read_bytes(), source)
             self.assertEqual(artifacts["evidence.bin"].read_bytes(), source)
             self.assertEqual(
-                artifacts["deobfuscated.txt"].read_bytes(), b"const label = 'Script';\n;\n",
+                artifacts["deobfuscated.txt"].read_bytes(), b"const label = 'Script';\n;\n;\n",
             )
             self.assertEqual(
                 {(change.kind, change.line) for change in result.transformations},
-                {("formatting", 1), ("string-concatenation", 1), ("dead-code", 2)},
+                {("formatting", 1), ("string-concatenation", 1), ("dead-code", 2), ("dead-code", 3)},
             )
             self.assertTrue(all(path.is_relative_to(settings.output_dir) for path in outputs))
 

@@ -58,11 +58,27 @@ PROTECTED_CHARS = re.compile(r"[^\r\n]+")
 NEXT_CODE = re.compile(r"[^\s\ufeff\x01]")
 ALTERNATIVE = re.compile(r"els(?:eif|e)\b", re.IGNORECASE)
 NONSTANDARD_LINE_ENDING = re.compile(r"\r(?!\n)|[\u2028\u2029]")
+DO_STATEMENT = re.compile(r"(?<![\w$])do(?![\w$])", re.IGNORECASE)
 
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]{0,8})")
+JS_IDENTIFIER = r"[A-Za-z_$][A-Za-z0-9_$]*"
+JS_RESERVED = frozenset(
+    "arguments await break case catch class const continue debugger default delete do else enum "
+    "eval export extends false finally for function if implements import in instanceof "
+    "interface let new null package private protected public return static super switch "
+    "this throw true try typeof var void while with yield".split()
+)
+FOR_LOCAL = re.compile(rf"let[ \t\r\n]+(?P<name>{JS_IDENTIFIER})[ \t\r\n]*=[ \t\r\n]*"
+                       rf"(?P<value>{INTEGER.pattern})")
+LOOP_VARIABLE = {
+    "javascript": re.compile(JS_IDENTIFIER),
+    "powershell": re.compile(r"\$[A-Za-z_][A-Za-z_0-9]*"),
+}
+STEP_OPERATORS = ("++", "--")
 BRACE_BODY_LINE = re.compile(r"[ \t]*(?:(?:[0-9]+[ \t]*)?;[ \t]*)*(?:[0-9]+[ \t]*)?")
-EXPRESSION_TOKEN = re.compile(r"===|!==|==|!=|<=|>=|&&|\|\||-?[a-zA-Z]+|\$[a-zA-Z]+|"
-                              r"-?[0-9]+|[^ \t\r\n]")
+EXPRESSION_TOKEN = re.compile(
+    rf"===|!==|==|!=|<=|>=|&&|\|\||-[a-zA-Z]+|{JS_IDENTIFIER}|-?[0-9]+|[^ \t\r\n]"
+)
 COMPARISON = {
     "==": operator.eq, "===": operator.eq, "-eq": operator.eq,
     "!=": operator.ne, "!==": operator.ne, "-ne": operator.ne,
@@ -90,20 +106,29 @@ BOOLEAN = {"javascript": {"true": True, "false": False},
 NOT = {"javascript": {"!"}, "powershell": {"!", "-not"}, "bash": {"!"}}
 
 BRACE_BLOCK = (
-    r"^[ \t]*if[ \t]*\((?P<condition>[^{}\x00\x01]{1,512})\)[ \t\r\n]{0,512}"
+    r"^[ \t]*(?P<keyword>if|while|for)[ \t]*\((?P<condition>[^{}\x00\x01]{1,512})\)"
+    r"[ \t\r\n]{0,512}"
     r"\{(?P<body>[0-9; \t\r\n]{0,2048})\}"
 )
+BASH_SEPARATOR = r"(?:[ \t]*;|[ \t]*\r?\n)[ \t\r\n]{0,512}"
+BASH_NO_OP_BODY = r"[ \t\r\n]{1,512}:[ \t]*(?:;|\r?\n)[ \t\r\n]{0,512}"
 BASH_BLOCK = (
-    r"^[ \t]*if[ \t]+\[\[[ \t]+(?P<condition>[^\[\]\x00\x01]{1,512})[ \t]+\]\]"
-    r"(?:[ \t]*;|[ \t]*\r?\n)[ \t\r\n]{0,512}then[ \t\r\n]{1,512}"
-    r":[ \t]*(?:;|\r?\n)[ \t\r\n]{0,512}fi"
+    r"^[ \t]*(?P<keyword>(?P<if_keyword>if)|while|until)[ \t]+\[\[[ \t]+"
+    r"(?P<condition>[^\[\]\x00\x01]{1,512})[ \t]+\]\]"
+    + BASH_SEPARATOR + r"(?(if_keyword)then|do)"
+    + BASH_NO_OP_BODY + r"(?(if_keyword)fi|done)"
+)
+BASH_EMPTY_FOR = (
+    r"^[ \t]*(?P<keyword>for)[ \t]+[A-Za-z_][A-Za-z_0-9]*[ \t]+in"
+    + BASH_SEPARATOR + "do" + BASH_NO_OP_BODY + "done"
 )
 TRAILING_SPACE = re.compile(r"(?P<formatting>(?<![ \t])[ \t]+)(?=\r?$)", re.M)
 STATEMENT_END = r"(?=[ \t\x01]*\r?$)"
 DEAD_BLOCK = {
-    "javascript": re.compile(BRACE_BLOCK + r"(?:[ \t]*;)?" + STATEMENT_END, re.M),
-    "powershell": re.compile(BRACE_BLOCK + STATEMENT_END, re.M | re.I),
-    "bash": re.compile(BASH_BLOCK + STATEMENT_END, re.M),
+    "javascript": (re.compile(BRACE_BLOCK + r"(?:[ \t]*;)?" + STATEMENT_END, re.M),),
+    "powershell": (re.compile(BRACE_BLOCK + STATEMENT_END, re.M | re.I),),
+    "bash": (re.compile(BASH_BLOCK + STATEMENT_END, re.M),
+             re.compile(BASH_EMPTY_FOR + STATEMENT_END, re.M)),
 }
 NO_OP = {"javascript": ";", "powershell": "", "bash": "[[ 1 == 1 ]]"}
 ESCAPE = {"javascript": "\\", "powershell": "`", "bash": "\\"}
@@ -225,8 +250,10 @@ def _lexical_view(text: str, language: str) -> str:
     return "".join(parts)
 
 
-def _constant_condition(condition: str, language: str) -> bool | None:
-    """Interpret a bounded grammar containing only literals and listed operators."""
+def _constant_condition(
+    condition: str, language: str, local: tuple[str, int] | None = None,
+) -> bool | None:
+    """Interpret literals, listed operators and an optional loop-local integer."""
     condition = condition.lower() if language == "powershell" else condition
     tokens = EXPRESSION_TOKEN.findall(condition)
     if len(tokens) > 64 or (language == "bash" and (condition.split() != tokens or "-0" in tokens)):
@@ -251,6 +278,8 @@ def _constant_condition(condition: str, language: str) -> bool | None:
             value = boolean[atom]
         elif INTEGER.fullmatch(atom):
             value = int(atom)
+        elif local and atom == local[0]:
+            value = local[1]
         else:
             raise ValueError
 
@@ -283,19 +312,61 @@ def _constant_condition(condition: str, language: str) -> bool | None:
     return value if remaining[0] == "" and isinstance(value, bool) else None
 
 
+def _constant_for_condition(header: str, language: str) -> bool | None:
+    """Check the first condition of a for loop with side-effect-free setup."""
+    clauses = header.split(";")
+    if len(clauses) != 3:
+        return None
+    initial, condition, repeat = (clause.strip(" \t\r\n") for clause in clauses)
+    if repeat:
+        # A step expression is never evaluated for a zero-iteration loop.
+        if repeat.startswith(STEP_OPERATORS):
+            operation, variable = repeat[:2], repeat[2:]
+        else:
+            operation, variable = repeat[-2:], repeat[:-2]
+        if (
+            operation not in STEP_OPERATORS
+            or not LOOP_VARIABLE[language].fullmatch(variable)
+            or variable in JS_RESERVED
+        ):
+            return None
+    local = None
+    if initial:
+        if language != "javascript":
+            return None
+        binding = FOR_LOCAL.fullmatch(initial)
+        if not binding or binding["name"] in JS_RESERVED:
+            return None
+        local = (binding["name"], int(binding["value"]))
+    return _constant_condition(condition, language, local)
+
+
+def _is_dead_block(match: re.Match[str], language: str, first_do: int) -> bool:
+    keyword = match["keyword"].lower()
+    if keyword == "for":
+        return language == "bash" or _constant_for_condition(match["condition"], language) is False
+    if keyword == "while" and match.start() > first_do:
+        return False  # A previous do can give this while a different grammatical role.
+    condition = _constant_condition(match["condition"], language)
+    expected = keyword == "until"
+    return condition is expected
+
+
 def clean_script(text: str, language: str) -> tuple[str, tuple[Transformation, ...]]:
-    """Remove recognized inert branches and trailing whitespace from a copy."""
+    """Remove recognized inert blocks and trailing whitespace from a copy."""
     if language not in DEAD_BLOCK or NONSTANDARD_LINE_ENDING.search(text):
         return text, ()
     masked = _lexical_view(text, language)
+    do_statement = DO_STATEMENT.search(masked) if language != "bash" else None
+    first_do = do_statement.start() if do_statement else len(masked)
     parts: list[str] = []
     changes: list[Transformation] = []
     cursor = 0
     line = 1
     escape = ESCAPE[language]
     continuation = (escape + "\n", escape + "\r\n")
-    matches = merge(DEAD_BLOCK[language].finditer(masked), TRAILING_SPACE.finditer(masked),
-                    key=re.Match.start)
+    candidates = (pattern.finditer(masked) for pattern in DEAD_BLOCK[language])
+    matches = merge(*candidates, TRAILING_SPACE.finditer(masked), key=re.Match.start)
     for match in matches:
         start, end = match.span()
         if start < cursor or text[max(0, start - 3):start].endswith(continuation):
@@ -306,7 +377,7 @@ def clean_script(text: str, language: str) -> tuple[str, tuple[Transformation, .
                 continue
             kind, replacement = "formatting", ""
         else:
-            if _constant_condition(match["condition"], language) is not False:
+            if not _is_dead_block(match, language, first_do):
                 continue
             if language != "bash":
                 next_code = NEXT_CODE.search(masked, end)

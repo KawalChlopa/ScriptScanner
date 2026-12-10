@@ -16,7 +16,7 @@ w tym repozytorium.
 | F-07 | IP, domeny i URL z obu reprezentacji | `ioc.py`, `pipeline.py` | `IocTests`, pipeline | pełne |
 | F-08 | niezależny zapis wyników i przekształceń | wersjonowane raporty, `deobfuscated.txt`, `evidence.bin`, `SHA256SUMS` | `ReportingTests`, `PipelineTests` | pełne |
 | #1 | reguły użytkownika i czytelniejsza kopia | `--rules`, porządkowanie kopii | `PipelineTests`, `CliTests` | reguły literalne, ograniczone przekształcenia |
-| #2 | uproszczenia w całej kopii | wielowierszowe bloki nieaktywne, stałe warunki, zbędne odstępy | `ScriptCleanupTests`, `PipelineTests` | JavaScript, PowerShell i Bash w rozpoznanych kontekstach |
+| #2 | uproszczenia w całej kopii | wielowierszowe bloki nieaktywne, pętle o zerowej liczbie iteracji, stałe warunki, zbędne odstępy | `ScriptCleanupTests`, `PipelineTests` | JavaScript, PowerShell i Bash w rozpoznanych kontekstach |
 | F-09 | raport wzorców, defuskacji i IOC | terminal, JSON i PDF; wszystkie obserwable rozbrojone | `ReportingTests`, `SanitizationTests` | zmienione decyzją użytkownika: HTML usunięty |
 | F-10 | błędy wejścia i ograniczenia | wyjątki domenowe, ostrzeżenia, kod 2 | testy granic i CLI | pełne |
 

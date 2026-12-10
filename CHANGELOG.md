@@ -4,6 +4,8 @@ Wszystkie istotne zmiany projektu są dokumentowane w tym pliku.
 
 ## Niewydane
 
+- Dodano upraszczanie rozpoznanych pętli o zerowej liczbie iteracji w
+  JavaScript, PowerShell i Bash, z zachowaniem numeracji linii.
 - Rozszerzono porządkowanie kopii na cały plik w JavaScript, PowerShell i
   Bash. Obejmuje rozpoznane bloki wielowierszowe, złożone warunki stałe i
   końcowe odstępy, z zachowaniem podziału na linie.

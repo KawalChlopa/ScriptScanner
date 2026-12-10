@@ -80,7 +80,10 @@ flowchart TD
   obsługiwane literały.
 - Porządkowanie maskuje treść literałów i komentarzy przed wyszukaniem
   bloków. Własna gramatyka rozpoznaje nawiasy, operatory logiczne i
-  porównania stałych według składni danego języka.
+  porównania stałych według składni danego języka. Przy pętli `for` w
+  JavaScript warunek może odwoływać się do jednej liczby całkowitej
+  zadeklarowanej lokalnie w nagłówku pętli. Pominięte bloki `if` i pętle
+  używają tego samego rodzaju transformacji `dead-code`.
 - Zapis raportu otrzymuje bajty z tego samego odczytu co analiza. Publikuje
   `evidence.bin` oraz na końcu `SHA256SUMS` obejmujący dokładną treść plików
   w bieżącym katalogu analizy.

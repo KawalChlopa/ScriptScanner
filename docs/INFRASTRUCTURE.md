@@ -72,7 +72,7 @@ przekroczenie między kontrolami jest możliwe. Domyślnie odczytujemy ostatnie
 
 Porządkowanie kopii działa w module `script_cleanup.py` z biblioteką
 standardową Pythona. Składa się z analizy tekstu, sprawdzenia stałych
-warunków i zastosowania maksymalnie 1000 zmian na plik.
+warunków bloków i pętli oraz zastosowania maksymalnie 1000 zmian na plik.
 
 ## Integracje wychodzące
 

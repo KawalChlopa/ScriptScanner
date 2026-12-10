@@ -20,6 +20,11 @@ Składnia o niejednoznacznym końcu chroni pozostały tekst przed
 porządkowaniem. Warunki mają limit 512 znaków i 64 tokenów, a po 1000
 zmianach porządkowania raport zawiera ostrzeżenie.
 
+Analiza pętli sprawdza pierwszą próbę wejścia do bloku. Zachowuje pętle z
+wywołaniami w inicjalizacji oraz nagłówki, które mogą kończyć konstrukcję
+`do ... while`. W Bash wyrażenia zależne od zmiennych i rozwijanych list
+pozostają częścią analizowanej kopii.
+
 ## Granice zaufania
 
 Niezaufane są: skrypt, nazwa i ścieżka pliku, logi, ciągi po dekodowaniu,

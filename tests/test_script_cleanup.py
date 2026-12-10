@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from script_cleanup import _constant_condition, clean_script
+from script_cleanup import _constant_condition, _constant_for_condition, clean_script
 
 
 class ScriptCleanupTests(unittest.TestCase):
@@ -156,3 +156,95 @@ class ScriptCleanupTests(unittest.TestCase):
                 cleaned, changes = clean_script(prefix + block, language)
                 self.assertEqual(cleaned, prefix + replacement)
                 self.assertEqual([change.line for change in changes], [prefix.count("\n") + 1])
+
+    def test_javascript_removes_zero_iteration_loops_in_the_middle_of_a_function(self) -> None:
+        source = (
+            "function assemble() {\r\n"
+            "    const label = 'start';\r\n"
+            "    while (true && (2 > 3)) { 801; }\r\n"
+            "    for (let _counter2 = -1; (_counter2 > 0) || false; ++_counter2) {\n"
+            "        802;\n"
+            "    }\r\n"
+            "    for (; false; i--) {}\r\n"
+            "    for (let i = 0; i < 2; i++) { 803; }\r\n"
+            "    return label;\r\n"
+            "}\r\n"
+        )
+        cleaned, changes = clean_script(source, "javascript")
+        self.assertEqual(
+            cleaned,
+            "function assemble() {\r\n    const label = 'start';\r\n    ;\r\n    ;\n\n"
+            "\r\n    ;\r\n    for (let i = 0; i < 2; i++) { 803; }\r\n    return label;\r\n}\r\n",
+        )
+        self.assertEqual([(change.kind, change.line) for change in changes], [
+            ("dead-code", 3), ("dead-code", 4), ("dead-code", 7),
+        ])
+
+    def test_powershell_removes_loops_with_a_false_test_and_no_initializer(self) -> None:
+        source = (
+            "$count = 9\n"
+            "WHILE (2 -gt 3) { 801 }\n"
+            "for (; $false; $count++) { 802 }\n"
+            "for ($count = 1; $false; $count++) { 803 }\n"
+            "while ($count -gt 0) { 804 }\n"
+            "$count\n"
+        )
+        cleaned, changes = clean_script(source, "powershell")
+        self.assertEqual(
+            cleaned,
+            "$count = 9\n\n\nfor ($count = 1; $false; $count++) { 803 }\n"
+            "while ($count -gt 0) { 804 }\n$count\n",
+        )
+        self.assertEqual([change.line for change in changes], [2, 3])
+
+    def test_bash_removes_while_until_and_for_when_no_iteration_is_possible(self) -> None:
+        source = (
+            "printf start\n"
+            "while [[ 1 -eq 0 ]]; do :; done\n"
+            "until [[ 1 == 1 ]]; do\n    :\ndone\n"
+            "for item in; do :; done\n"
+            "for item in one; do :; done\n"
+            "while [[ 1 == 1 ]]; do :; done\n"
+            "until [[ 1 == 0 ]]; do :; done\n"
+            "printf done\n"
+        )
+        cleaned, changes = clean_script(source, "bash")
+        self.assertEqual(
+            cleaned,
+            "printf start\n[[ 1 == 1 ]]\n[[ 1 == 1 ]]\n\n\n[[ 1 == 1 ]]\n"
+            "for item in one; do :; done\nwhile [[ 1 == 1 ]]; do :; done\n"
+            "until [[ 1 == 0 ]]; do :; done\nprintf done\n",
+        )
+        self.assertEqual([change.line for change in changes], [2, 3, 6])
+
+    def test_loop_cleanup_preserves_do_while_and_protected_text(self) -> None:
+        cases = (
+            ("javascript", "do { record(); }\nwhile (false)\n{ 999; }\n"),
+            ("powershell", "do { Write-Output ok }\nwhile ($false)\n{ 999 }\n"),
+            ("javascript", "const value = \x60text\nwhile (false) {}\n\x60;\n"),
+            ("javascript", "while (false) { var retained; }\n"),
+            ("bash", "while [[ 2 -eq 1 ]]; do :; done > report.txt\n"),
+        )
+        for language, source in cases:
+            with self.subTest(language=language, source=source):
+                self.assertEqual(clean_script(source, language), (source, ()))
+
+    def test_for_condition_rejects_side_effects_and_unsupported_clauses(self) -> None:
+        cases = (
+            ("javascript", "let i = 1; i < 0; ++i", False),
+            ("javascript", "let i = 1; i < 2; --i", True),
+            ("javascript", "let i = 0; i < limit; i++", None),
+            ("javascript", "let i = setup(); false; i++", None),
+            ("javascript", "var i = 0; false; i++", None),
+            ("javascript", "i = 0; false; i++", None),
+            ("javascript", "let false = 0; false; i++", None),
+            ("javascript", "let i = 0, j = 1; false; i++", None),
+            ("javascript", "; false; ++i++", None),
+            ("javascript", ";;", None),
+            ("javascript", "false", None),
+            ("powershell", "; $false; ++$i", False),
+            ("powershell", "$i = 0; $false; $i++", None),
+        )
+        for language, header, expected in cases:
+            with self.subTest(language=language, header=header):
+                self.assertIs(_constant_for_condition(header, language), expected)

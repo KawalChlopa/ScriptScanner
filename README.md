@@ -111,6 +111,18 @@ na linie, pomija alternatywne gałęzie i omija komentarze oraz rozpoznane
 literały wielowierszowe. Przy niejednoznacznej składni zakres porządkowania
 może się skończyć wcześniej.
 
+Porządkowanie obejmuje także pętle, których treść jest pomijana już przy
+pierwszym sprawdzeniu warunku. Przykłady to `while (false) { 42; }` i
+`for (let i = 0; i < 0; i++) { 42; }` w JavaScript oraz
+`for (; $false; $i++) { 42 }` w PowerShell. Bash obsługuje również
+`until [[ 1 -eq 1 ]]; do :; done` i `for item in; do :; done`.
+Porządkowanie zachowuje inicjalizacje wywołujące polecenie lub przypisujące
+wartość istniejącej zmiennej. Deklaracje funkcji pozostają do analizy.
+
+Próbka `examples/dead_code_across_file.js` zawiera pętle `while` i `for`
+obok zwykłych pętli raportu magazynowego. Wpisy `dead-code` w JSON podają
+numery linii uproszczonych bloków i pętli.
+
 Pierwsza strona PDF pokazuje liczbę detekcji, detekcji wysokich lub
 krytycznych i IOC. Przy detekcjach widać poziom ważności. Sekcja IOC pokazuje
 typ i rozbrojoną wartość każdego wskaźnika. Dłuższe sekcje mają nagłówek
